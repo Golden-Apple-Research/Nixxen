@@ -94,12 +94,26 @@
       51820 # wg
       51821 # wg
     ];
+    # Cilium: gerouteter Host↔Pod-Pfad läuft über cilium_host. Ohne das
+    # verwarf die input-chain (policy drop) Pod-Traffic — Symptom: ping
+    # Host→Pod 100 % loss, Pods mit i/o timeout auf die Service-ClusterIP,
+    # obwohl Routen und eBPF-Backends korrekt waren (2026-11-27).
+    # TODO härten: das erlaubt Pod-Netz → alle Host-Ports. Nach dem Bring-up
+    # auf die benötigten Ports einschränken (6443/10250/DNS) und den Rest
+    # per CiliumNetworkPolicy regeln.
+    trustedInterfaces = [
+      "cilium_host"
+      "cilium_net"
+    ];
     # 8472/udp (Flannel VXLAN) entfällt: Cilium läuft mit routingMode=native.
     #
     # Achtung: die nftables-Firewall hat in der forward-chain policy drop.
-    # Pod-Traffic (Cilium-veths `lxc*`) und NetBird-Zustellungen müssen daher
-    # explizit erlaubt werden, sonst kommt weder Egress noch der Rückweg an.
+    # Pod-Traffic (Cilium-veths `lxc*`, geroutet `cilium_host`) und
+    # NetBird-Zustellungen müssen explizit erlaubt werden, sonst kommt weder
+    # Egress noch der Rückweg an.
     extraForwardRules = ''
+      iifname "cilium_host" accept
+      oifname "cilium_host" accept
       iifname "lxc*" accept
       oifname "lxc*" accept
       iifname "wt0" accept
