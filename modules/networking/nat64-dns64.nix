@@ -25,8 +25,12 @@ let
   upstreamDNS = "2a02:21b4:8c69:6300::1"; # Mikrotik
 
   # IPv4-Adresse des Hosts, mit der NAT64 die Quelladresse maskiert.
-  # TODO: auf nixda die Adresse von eno1 eintragen (`ip -4 addr show eno1`).
-  nat64Pool4 = "10.42.7.1";
+  # MUSS die aktuelle Adresse von eno1 sein — prüfen: `ip -4 addr show eno1`.
+  # 2026-11-17: 192.168.88.123 (früher .117 — DHCP-Lease hatte gewechselt,
+  # genau dadurch wird pool4 ungültig).
+  # TODO Mikrotik: statisches DHCP-Lease für nixda auf .123 setzen, sonst
+  # bricht NAT64 beim nächsten Lease-Wechsel erneut.
+  nat64Pool4 = "192.168.88.123";
 in
 {
   # --- NAT64: IPv6-Pool, aus dem IPv4-Ziele erreichbar sind (RFC 6052) ---
@@ -90,6 +94,17 @@ in
           "forward-addr" = upstreamDNS;
         }
       ];
+    };
+  };
+
+  # Startprobleme abfedern: jool darf nicht vor der Netzwerk-Konfiguration
+  # anlaufen (pool4 verweist auf eine Adresse von eno1).
+  systemd.services.jool-nat64-default = {
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = {
+      Restart = "on-failure";
+      RestartSec = "10s";
     };
   };
 
