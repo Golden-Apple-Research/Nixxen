@@ -74,6 +74,7 @@
   environment.systemPackages = [
     config.services.k3s.package
     pkgs.cilium-cli
+    pkgs.nftables # nft list ruleset — die NixOS-Firewall ist nftables
   ];
 
   # Default-Route kommt per RA vom Mikrotik — ohne accept_ra=2 verwirft der
@@ -105,6 +106,12 @@
       "cilium_host"
       "cilium_net"
     ];
+    # Pod→Host kommt auf dem jeweiligen lxc*-veth herein, nicht auf
+    # cilium_host. Ohne diese Input-Regel blieb der Ping trotz
+    # trustedInterfaces bei 100 % loss (Firewall aus → sofort 0 % loss).
+    extraInputRules = ''
+      iifname "lxc*" accept
+    '';
     # 8472/udp (Flannel VXLAN) entfällt: Cilium läuft mit routingMode=native.
     #
     # Achtung: die nftables-Firewall hat in der forward-chain policy drop.
