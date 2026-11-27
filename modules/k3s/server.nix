@@ -106,24 +106,20 @@
       "cilium_host"
       "cilium_net"
     ];
-    # Pod→Host kommt auf dem jeweiligen lxc*-veth herein, nicht auf
-    # cilium_host. Ohne diese Input-Regel blieb der Ping trotz
-    # trustedInterfaces bei 100 % loss (Firewall aus → sofort 0 % loss).
-    extraInputRules = ''
-      iifname "lxc*" accept
-    '';
+    # Reverse-Path-Filter: Pakete vom Pod kommen über lxc* herein, die Route
+    # zurück zeigt auf cilium_host → der strikte Check (fib saddr . iif)
+    # verwirft sie schon im mangle-PREROUTING. Gemessen: rpfilter-drop-Counter
+    # steigt, Input-Chain-Drops bleiben 0, Ping 100 % loss; mit gestoppter
+    # Firewall 0 % loss (2026-11-27). "loose" prüft nur noch, ob überhaupt
+    # eine Route zur Quelle existiert — asymmetrisches Cilium-Routing ok.
+    checkReversePath = "loose";
+    # Hinweis: diese NixOS-Firewall läuft mit dem iptables-Backend
+    # (iptables-nft). extraInputRules/extraForwardRules gelten NUR für
+    # backend = "nftables" und werden hier still ignoriert — deshalb steuern
+    # wir das über checkReversePath/trustedInterfaces, nicht über extraRules.
     # 8472/udp (Flannel VXLAN) entfällt: Cilium läuft mit routingMode=native.
-    #
-    # Achtung: die nftables-Firewall hat in der forward-chain policy drop.
-    # Pod-Traffic (Cilium-veths `lxc*`, geroutet `cilium_host`) und
-    # NetBird-Zustellungen müssen explizit erlaubt werden, sonst kommt weder
-    # Egress noch der Rückweg an.
-    extraForwardRules = ''
-      iifname "cilium_host" accept
-      oifname "cilium_host" accept
-      iifname "lxc*" accept
-      oifname "lxc*" accept
-      iifname "wt0" accept
-    '';
+    # Forward ist hier policy accept (Cilium baut CILIUM_FORWARD selbst mit
+    # cilium_host/lxc*-Freigaben); zusätzliche extraForwardRules wären mit
+    # dem iptables-Backend ohnehin wirkungslos, siehe Hinweis oben.
   };
 }
