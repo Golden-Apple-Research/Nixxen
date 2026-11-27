@@ -40,8 +40,14 @@ in
     nat64.default = {
       framework = "netfilter";
       global.pool6 = nat64Prefix;
-      # Ohne pool4 maskiert Jool nichts — die IPv4-Quelladresse muss aus
-      # diesem Pool kommen, sonst kommt der Rückweg nicht an.
+      # pool4 = reservierte Transport-Adressen für die Maskierung.
+      # (Leeres pool4 würde Jool automatisch mit 61001-65535 auf den globalen
+      # Adressen des Hosts füllen — explizit ist hier aber besser, weil wir
+      # mehr Ports bekommen: siehe ip_local_port_range unten.)
+      # Die Range 40001-65535 darf sich NICHT mit dem ephemeral-Bereich
+      # überschneiden, sonst: "error 22: Port range … intersects with the
+      # namespace's …" (jool lehnt den Start ab).
+      # https://nicmx.github.io/Jool/en/usr-flags-pool4.html#port-range
       pool4 = [
         {
           protocol = "TCP";
@@ -108,6 +114,12 @@ in
     };
   };
 
-  # jool braucht IPv6-Forwarding; Cilium setzt das ebenfalls, hier explizit.
-  boot.kernel.sysctl."net.ipv6.conf.all.forwarding" = lib.mkDefault 1;
+  # Empfehlung aus der Jool-Doku: ephemeral-Range des Hosts verkleinern,
+  # damit 40001-65535 exklusiv für NAT64 frei ist. Ohne das lehnt jool den
+  # Start mit error 22 ab (Default-Ephemeral ist 32768-61000).
+  boot.kernel.sysctl = {
+    "net.ipv4.ip_local_port_range" = "32768 40000";
+    # jool braucht IPv6-Forwarding; Cilium setzt das ebenfalls, hier explizit.
+    "net.ipv6.conf.all.forwarding" = lib.mkDefault 1;
+  };
 }
