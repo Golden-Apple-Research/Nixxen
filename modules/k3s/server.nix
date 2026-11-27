@@ -38,12 +38,36 @@
 
       "--tls-san=nixda.home.arpa"
       "--tls-san=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
+
+      # --- etcd-Snapshots nach Cloudflare R2 (Backup, kein HA) ---
+      # Funktioniert nur mit embedded etcd (--cluster-init).
+      # Credentials NICHT als Flag (wären in `ps` sichtbar), sondern als
+      # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY via EnvironmentFile unten.
+      "--etcd-s3"
+      "--etcd-s3-bucket=k3s-etcd-backup"
+      # Endpoint ohne Scheme und ohne Bucket-Pfad
+      "--etcd-s3-endpoint=8127ef0cafc58349bdc302743e2cae29.eu.r2.cloudflarestorage.com"
+      "--etcd-s3-region=auto"
+      "--etcd-snapshot-schedule-cron=0 */6 * * *"
+      "--etcd-s3-retention=10"
+      "--etcd-s3-timeout=5m"
     ];
 
     # Node-Token für die Agenten auslesen (auf nixda):
     #   sudo cat /var/lib/rancher/k3s/server/node-token
     # TODO: Token per sops-nix auf alle Worker ausrollen (siehe README)
   };
+
+  # R2-Credentials für die etcd-Snapshots. Datei root-only auf nixda anlegen
+  # (nicht ins Git!):  /root/secrets/k3s-etcd-s3.env
+  #   AWS_ACCESS_KEY_ID=<r2-access-key>
+  #   AWS_SECRET_ACCESS_KEY=<r2-secret-key>
+  # Test: k3s etcd-snapshot save --etcd-s3 … (oder auf den Cron warten und
+  # `k3s etcd-snapshot ls` prüfen).
+  # "-"-Präfix: Datei ist optional, k3s startet auch ohne (dann schlagen nur
+  # die S3-Snapshots fehl, bis die Credentials angelegt sind).
+  systemd.services.k3s.serviceConfig.EnvironmentFile =
+    lib.mkDefault "-/root/secrets/k3s-etcd-s3.env";
 
   # kubectl etc. (`k3s kubectl ...`) + Cilium-CLI für die Erstinstallation
   # (`cilium install`) und Diagnose (`cilium status`, `cilium connectivity test`)
