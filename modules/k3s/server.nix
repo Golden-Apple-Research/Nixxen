@@ -113,6 +113,15 @@
     # Firewall 0 % loss (2026-11-27). "loose" prüft nur noch, ob überhaupt
     # eine Route zur Quelle existiert — asymmetrisches Cilium-Routing ok.
     checkReversePath = "loose";
+    # DNS für Pods: CoreDNS forwarded externe Zonen auf unbound (DNS64) auf
+    # nodeIPv6:53. Das ist Pod→Host-Traffic und kommt via lxc* in der
+    # Input-Chain an — ohne diese Freigabe läuft jede externe Auflösung in
+    # einen Timeout, während cluster.local weiterhin funktioniert.
+    # extraCommands (nicht extraInputRules), weil Backend = iptables-nft.
+    extraCommands = ''
+      ip6tables -A nixos-fw -i lxc+ -p udp --dport 53 -j nixos-fw-accept
+      ip6tables -A nixos-fw -i lxc+ -p tcp --dport 53 -j nixos-fw-accept
+    '';
     # Hinweis: diese NixOS-Firewall läuft mit dem iptables-Backend
     # (iptables-nft). extraInputRules/extraForwardRules gelten NUR für
     # backend = "nftables" und werden hier still ignoriert — deshalb steuern
