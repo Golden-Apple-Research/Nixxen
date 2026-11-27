@@ -39,10 +39,14 @@ ipam:
 
 # --- k3s-Besonderheiten -----------------------------------------------------
 cni:
-  # k3s legt die CNI-Configs nicht unter /etc/cni ab. Cilium erkennt k3s
-  # meist selbst, diese beiden Pfade sind der sichere Weg.
-  confPath: /var/lib/rancher/k3s/agent/etc/cni/net.d
-  binPath: /var/lib/rancher/k3s/data/current/bin
+  # WICHTIG: Maßgeblich ist, was containerd wirklich nutzt — prüfen mit
+  #   grep -o '"cni":{[^}]*}' /var/lib/rancher/k3s/agent/containerd/containerd.log
+  # Auf diesem k3s (v1.35.6, NixOS) steht dort confDir=/etc/cni/net.d und
+  # binDirs=[/opt/cni/bin] — NICHT die k3s-Pfade unter /var/lib/rancher,
+  # die ältere Anleitungen nennen. Mit den /var/lib-Pfaden blieb kubelet bei
+  # "cni plugin not initialized" (2026-11-27).
+  confPath: /etc/cni/net.d
+  binPath: /opt/cni/bin
 
 # --- Gateway API (ersetzt Traefik) -----------------------------------------
 gatewayAPI:
