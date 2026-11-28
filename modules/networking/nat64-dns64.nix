@@ -103,17 +103,9 @@ in
     };
   };
 
-  # Das NixOS-Modul erstellt NUR die jool-Instanz — es hängt sie NICHT in den
-  # Paketfluss. Beim Netfilter-Framework braucht jool dafür iptables-Targets
-  # im mangle-PREROUTING (extraCommands, weil die Firewall iptables-nft nutzt).
-  # Ohne diese beiden Regeln lief DNS64 korrekt (63ff::…), aber jeder Connect
-  # in einen Timeout: die Pakete erreichten jool schlicht nie (2026-11-27).
-  # IPv6: alles aus dem DNS64-Präfix an die Instanz übergeben.
-  # IPv4: Rückverkehr an die pool4-Adresse ebenfalls durch die Instanz.
-  networking.firewall.extraCommands = ''
-    ip6tables -t mangle -A PREROUTING -d ${nat64Prefix} -j JOOL --instance default
-    iptables  -t mangle -A PREROUTING -d ${nat64Pool4} -j JOOL --instance default
-  '';
+  # Keine iptables-Regeln nötig: framework = "netfilter" hakt die Instanz
+  # selbst in die Kernel-Hooks. -j JOOL-Targets wären nur bei framework =
+  # "iptables" erforderlich und brechen hier den firewall-Reload.
 
   # Startprobleme abfedern: jool darf nicht vor der Netzwerk-Konfiguration
   # anlaufen (pool4 verweist auf eine Adresse von eno1).
