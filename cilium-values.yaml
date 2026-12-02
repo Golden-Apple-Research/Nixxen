@@ -10,6 +10,11 @@
 # (Release-Name `cilium`, Namespace `kube-system`) — dann ist diese Datei hier
 # nur noch die Erstinstallation bzw. das Referenz-Values-File.
 
+# ICMP Packet Too Big aktiv beantworten: Clients mit LAN-MTU 1500 müssen auf
+# die Cilium-/Pod-MTU 1420 reduzieren können (sonst Blackhole bei großen Requests).
+pmtuDiscovery:
+  enabled: true
+
 # --- Adressierung: nur IPv6, keine Übersetzung im Cluster -------------------
 ipv4:
   enabled: false
@@ -55,11 +60,28 @@ l7Proxy: true
 ingressController:
   enabled: false
 
-# --- CPU-Budget: der Node läuft am Anschlag ---------------------------------
-# omnigent aus + Traefik weg schaffen Luft; Hubble bleibt aus, bis der Node
-# Reserve hat.
+# --- Observability ----------------------------------------------------------
+# Hubble-Metriken bleiben aus; Relay/UI ohne Ingress (Zugriff per port-forward).
 hubble:
-  enabled: false
+  enabled: true
+  relay:
+    enabled: true
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+  ui:
+    enabled: true
+    backend:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+    frontend:
+      resources:
+        requests:
+          cpu: 25m
+          memory: 64Mi
 
 operator:
   replicas: 1

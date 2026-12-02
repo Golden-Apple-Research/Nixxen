@@ -34,6 +34,7 @@
     allowedTCPPorts = [
       10250 # Kubelet
       4240 # Cilium health
+      4244 # Hubble Peer (Hubble Relay -> Cilium Agent)
     ];
     allowedUDPPorts = [
       51820 # wg

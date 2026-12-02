@@ -90,6 +90,7 @@
       80 # http (Gateway)
       443 # https (Gateway)
       4240 # Cilium health
+      4244 # Hubble Peer (Hubble Relay -> Cilium Agent)
     ];
     allowedUDPPorts = [
       51820 # wg
@@ -119,6 +120,15 @@
     # einen Timeout, während cluster.local weiterhin funktioniert.
     # extraCommands (nicht extraInputRules), weil Backend = iptables-nft.
     extraCommands = ''
+      # Cilium-TPROXY/Gateway: NixOS rpfilter nutzt bei "loose" auch den
+      # FWMark (fib saddr . mark). Der Proxy-Mark leitet die Prüfung in die
+      # lokale TPROXY-Routing-Tabelle und die Quelle gilt faelschlich als
+      # nicht routingfaehig. Gemessen: genau zwei IPv6-rpfilter-Drops pro
+      # Request, Envoy wiederholt SYN-ACK, OIDC laeuft in einen Timeout
+      # (2026-11-29). Marks entstehen lokal im Cilium-Datenpfad und kommen
+      # nicht als Paketmerkmal von ausserhalb; nur diese Pakete ausnehmen.
+      ip6tables -I nixos-fw-rpfilter 1 -m mark ! --mark 0x0/0xf00 -j RETURN
+
       ip6tables -A nixos-fw -i lxc+ -p udp --dport 53 -j nixos-fw-accept
       ip6tables -A nixos-fw -i lxc+ -p tcp --dport 53 -j nixos-fw-accept
     '';
