@@ -48,6 +48,10 @@
         # RackNerd: Overlay-Adresse plus dessen Cilium-Pod-CIDR. Letzteres
         # sorgt zugleich für die Rückroute aus den bestehenden Nodes/Pods.
         publicKey = "+9jh9/QR1MbjDPV4uK33wRfMgxI/1toN/506HZmXAF4=";
+        # Heim-IPv6-Firewall lässt kein neues eingehendes UDP zu. Deshalb
+        # initiiert nixda diesen direkten Tunnel über route64 nach außen.
+        endpoint = "[2a11:6c7:f04:2ac::2]:51820";
+        persistentKeepalive = 25;
         allowedIPs = [
           "fd42:7::4/128"
           "2a02:21b4:8c69:6305::/64"
