@@ -49,8 +49,10 @@
         # sorgt zugleich für die Rückroute aus den bestehenden Nodes/Pods.
         publicKey = "+9jh9/QR1MbjDPV4uK33wRfMgxI/1toN/506HZmXAF4=";
         # Heim-IPv6-Firewall lässt kein neues eingehendes UDP zu. Deshalb
-        # initiiert nixda diesen direkten Tunnel über route64 nach außen.
-        endpoint = "[2a11:6c7:f04:2ac::2]:51820";
+        # initiiert nixda diesen direkten Tunnel nach außen. Der feste IPv4-
+        # Underlay vermeidet zusätzliches WG-in-route64 und dessen MTU-Verlust;
+        # das Cluster-Overlay innerhalb von wg0 bleibt IPv6.
+        endpoint = "23.94.101.184:51820";
         persistentKeepalive = 25;
         allowedIPs = [
           "fd42:7::4/128"
