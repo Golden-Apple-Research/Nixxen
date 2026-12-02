@@ -36,6 +36,12 @@ in
       description = "Eigene Adresse im Overlay, z. B. 10.142.7.1/24.";
     };
 
+    extraAddresses = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Zusätzliche eigene Adressen, z. B. ein IPv6-ULA für Remote-Nodes.";
+    };
+
     listenPort = lib.mkOption {
       type = lib.types.port;
       default = 51820;
@@ -62,6 +68,12 @@ in
       default = "nixda.home.arpa:51820";
     };
 
+    allowedIPs = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ "10.142.7.0/24" ];
+      description = "Zielnetze hinter dem Hub; wird nur bei Clients verwendet.";
+    };
+
     serverPublicKey = lib.mkOption {
       type = lib.types.str;
       default = "TODO-PUBKEY-NIXDA";
@@ -71,7 +83,7 @@ in
   config = lib.mkIf cfg.enable {
     networking.wireguard.interfaces.wg0 = {
       inherit (cfg) listenPort;
-      ips = [ cfg.address ];
+      ips = [ cfg.address ] ++ cfg.extraAddresses;
 
       # Mit networkd muss der Key als Datei vorliegen (generatePrivateKeyFile
       # geht dort nicht). Erzeugung beim ersten Aktivieren, danach persistent:
@@ -84,7 +96,7 @@ in
           [
             {
               publicKey = cfg.serverPublicKey;
-              allowedIPs = [ "10.142.7.0/24" ];
+              allowedIPs = cfg.allowedIPs;
               endpoint = cfg.endpoint;
               # Handy/Pi hinter NAT: hält den Tunnel offen
               persistentKeepalive = 25;

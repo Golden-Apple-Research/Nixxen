@@ -77,7 +77,8 @@
         let
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
         in
-        pkgs.pkgsCross.aarch64-multiplatform.callPackage ./modules/hardware/xiaomi-begonia/kernel-pkg.nix { };
+        pkgs.pkgsCross.aarch64-multiplatform.callPackage ./modules/hardware/xiaomi-begonia/kernel-pkg.nix
+          { };
 
       nixosConfigurations = {
         # Main Desktop: ThinkPad, AMD Ryzen 7 5700U, 16 GB, Dockingstation, Hyprland
@@ -97,6 +98,13 @@
           system = "x86_64-linux";
           specialArgs = { inherit sops-nix; };
           modules = [ ./hosts/nixda ];
+        };
+
+        # Externer k3s-Worker bei RackNerd (route64 + WireGuard über nixda)
+        racknerd = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+          specialArgs = { inherit sops-nix; };
+          modules = [ ./hosts/racknerd ];
         };
 
         # k3s-Worker: Raspberry Pi 4, 4 GB

@@ -36,12 +36,22 @@
     enable = true;
     role = "server";
     address = "10.142.7.1/24";
+    extraAddresses = [ "fd42:7::1/64" ];
     peers = [
       # { publicKey = "…"; allowedIPs = [ "10.42.7.2/32" ]; }  # rpi4-4g
       # { publicKey = "…"; allowedIPs = [ "10.42.7.3/32" ]; }  # rpi4-8g
       {
         publicKey = "RPuqsBfb5XWIWlNZhIW88+oB/u0Jdn5a1X95XgcnA38=";
         allowedIPs = [ "10.142.7.2/32" ];
+      }
+      {
+        # RackNerd: Overlay-Adresse plus dessen Cilium-Pod-CIDR. Letzteres
+        # sorgt zugleich für die Rückroute aus den bestehenden Nodes/Pods.
+        publicKey = "+9jh9/QR1MbjDPV4uK33wRfMgxI/1toN/506HZmXAF4=";
+        allowedIPs = [
+          "fd42:7::4/128"
+          "2a02:21b4:8c69:6305::/64"
+        ];
       }
     ];
   };
