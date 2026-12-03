@@ -12,6 +12,16 @@
   ];
 
   networking.hostName = "racknerd";
+
+  # Kleine VPS: kalte Speicherseiten zuerst komprimiert im RAM auslagern.
+  # Die vorhandene 1,2-GiB-Swappartition auf vda3 bleibt als Fallback aktiv.
+  zramSwap = {
+    enable = true;
+    algorithm = "zstd";
+    memoryPercent = 50;
+    priority = 100;
+  };
+
   networking.useNetworkd = true;
   networking.useDHCP = false;
 
@@ -102,6 +112,12 @@
   services.k3s = {
     # API ausschließlich über das direkte Overlay.
     serverAddr = lib.mkForce "https://[fd42:7::1]:6443";
+    extraKubeletConfig = {
+      # RAM für NixOS, SSH, WireGuard und k3s beim Scheduling abziehen.
+      systemReserved.memory = "256Mi";
+      # Pods kontrolliert evicten, bevor der systemweite OOM-Killer eingreift.
+      evictionHard."memory.available" = "250Mi";
+    };
     extraFlags = lib.mkForce ''
       --node-ip=fd42:7::4 \
       --kubelet-arg=node-ip=fd42:7::4
