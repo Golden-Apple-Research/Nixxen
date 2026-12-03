@@ -64,7 +64,7 @@ in
 
     # --- client ---
     endpoint = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.nullOr lib.types.str;
       default = "nixda.home.arpa:51820";
     };
 

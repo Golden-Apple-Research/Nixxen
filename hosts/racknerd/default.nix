@@ -84,14 +84,14 @@
     };
   };
 
-  # Direktes IPv6-Overlay zu nixda. Der Cluster-/56-Route darf das
-  # WireGuard-Endpoint nicht mit erfassen; diese /128 bleibt deshalb auf
-  # route64 als Underlay-Route bestehen.
+  # Direktes IPv6-Overlay zu nixda. nixda initiiert den Tunnel über den
+  # festen IPv4-Underlay der VPS; deshalb braucht RackNerd keinen eigenen
+  # Endpoint und keine /128-Ausnahmeroute für den Cluster-Verkehr.
   services.nixxen.wireguard = {
     enable = true;
     role = "client";
     address = "fd42:7::4/64";
-    endpoint = "[2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2]:51820";
+    endpoint = null;
     serverPublicKey = "1WNZ3ny64CRPKEoXmoxM9Y2M7d83KzeCPf9HkrHMAyw=";
     allowedIPs = [
       "fd42:7::/64"
@@ -99,16 +99,8 @@
     ];
   };
 
-  systemd.network.networks."40-route64" = {
-    matchConfig.Name = "route64";
-    routes = [
-      { Destination = "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2/128"; }
-    ];
-  };
-
   services.k3s = {
-    # API ausschließlich über das direkte Overlay; die öffentliche IPv6 von
-    # nixda bleibt der WireGuard-Underlay-Endpoint und ist dafür ungeeignet.
+    # API ausschließlich über das direkte Overlay.
     serverAddr = lib.mkForce "https://[fd42:7::1]:6443";
     extraFlags = lib.mkForce ''
       --node-ip=fd42:7::4 \
@@ -118,7 +110,7 @@
 
   # Der allgemeine Agent öffnet diese Ports global. Auf der öffentlich
   # erreichbaren VPS werden sie stattdessen nur auf den beiden Heimnetz-
-  # Tunneln akzeptiert; nixda erreicht die Node-IP über den Mikrotik-Tunnel.
+  # Tunneln akzeptiert; nixda erreicht die Node-IP über das direkte Overlay.
   networking.firewall.allowedTCPPorts = lib.mkForce [ 22 ];
   networking.firewall.interfaces = {
     wg0.allowedTCPPorts = [
@@ -130,6 +122,12 @@
       10250
       4240
       4244
+    ];
+    # JuiceFS CSI pollt aus seinem Pod das eigene Kubelet. Solche Pakete
+    # kommen über das lokale Cilium-veth herein, nicht über wg0.
+    "lxc+".allowedTCPPorts = [
+      10250
+      4240
     ];
   };
 }

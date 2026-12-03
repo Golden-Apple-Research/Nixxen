@@ -31,6 +31,9 @@
   };
 
   networking.firewall = {
+    # Cilium Native Routing nutzt asymmetrische veth-/Host-Pfade. Striktes
+    # rpfilter verwirft sonst z. B. Pod -> eigenes Kubelet bereits im Mangle.
+    checkReversePath = "loose";
     allowedTCPPorts = [
       10250 # Kubelet
       4240 # Cilium health
