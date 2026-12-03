@@ -38,6 +38,7 @@
 
       "--tls-san=nixda.home.arpa"
       "--tls-san=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
+      "--tls-san=fd42:7::1"
 
       # --- etcd-Snapshots nach Cloudflare R2 (Backup, kein HA) ---
       # Funktioniert nur mit embedded etcd (--cluster-init).

@@ -33,9 +33,9 @@ routingMode: native
 ipv6NativeRoutingCIDR: 2a02:21b4:8c69:6304::/62
 
 kubeProxyReplacement: true
-# k3s-ApiServer ist ein lokaler Prozess; für weitere Nodes die ULA/IPv6 von
-# nixda eintragen (dieselbe Adresse wie --node-ip).
-k8sServiceHost: "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
+# API über das direkte WireGuard-Overlay. So funktionieren lokale und
+# Remote-Nodes gleichermaßen, ohne die öffentliche API-Adresse freizugeben.
+k8sServiceHost: "fd42:7::1"
 k8sServicePort: "6443"
 
 # k3s verteilt die PodCIDRs aus --cluster-cidr selbst.

@@ -107,10 +107,12 @@
   };
 
   services.k3s = {
-    serverAddr = lib.mkForce "https://[2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2]:6443";
+    # API ausschließlich über das direkte Overlay; die öffentliche IPv6 von
+    # nixda bleibt der WireGuard-Underlay-Endpoint und ist dafür ungeeignet.
+    serverAddr = lib.mkForce "https://[fd42:7::1]:6443";
     extraFlags = lib.mkForce ''
-      --node-ip=2a11:6c7:f04:2ac::2 \
-      --kubelet-arg=node-ip=2a11:6c7:f04:2ac::2
+      --node-ip=fd42:7::4 \
+      --kubelet-arg=node-ip=fd42:7::4
     '';
   };
 
