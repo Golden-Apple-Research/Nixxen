@@ -21,6 +21,18 @@
 
   networking.hostName = "nixda";
 
+  # Der kube-apiserver (OIDC-Flags in modules/k3s/server.nix) muss die Issuer-
+  # URL https://auth.intra.0x84.ch für Discovery+JWKS auflösen. Split-by-Design
+  # löst intra.0x84.ch nur im NetBird-DNS auf (Workstations, wt0) — nixda
+  # fragt den Mikrotik und erhält NXDOMAIN. Stattdessen zeigt der Eintrag auf
+  # die LoadBalancer-IP des cluster-gateway (Cilium LB-IPAM, k3s/gateway/),
+  # exakt der Wert, den NetBird-DNS liefert; die /112 routet der Mikrotik auf
+  # nixda. TLS passt: Wildcard-Zertifikat *.intra.0x84.ch (Let's Encrypt,
+  # System-CA).
+  networking.extraHosts = ''
+    2a02:21b4:8c69:6309::1 auth.intra.0x84.ch
+  '';
+
   # Bootloader – stand vorher in der alten configuration.nix
   # (nixos-generate-config legt die nicht in die hardware-configuration.nix)
   boot.loader.systemd-boot.enable = true;
