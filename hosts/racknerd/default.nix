@@ -1,7 +1,7 @@
 # RackNerd VPS: externer k3s-Worker über route64 und einen direkten
 # WireGuard-Hub auf nixda. Der bisherige Mikrotik-Tunnel bleibt bestehen,
 # weil die IPv6-Default-Route des Heimnetzes durch ihn läuft.
-{ lib, ... }:
+{ lib, pkgs, ... }:
 
 {
   imports = [
@@ -106,7 +106,36 @@
     allowedIPs = [
       "fd42:7::/64"
       "2a02:21b4:8c69:6300::/56"
+      # Internet-Ziele der Pods laufen ebenfalls durch den Tunnel: nur nixda
+      # announced das /56 beim Provider, mit einer Pod-Adresse (2a02:21b4:
+      # 8c69:6305::/64) käme direkt beim Provider keine Antwort zurück.
+      # ::/0 ist nicht die Host-Route, sondern die Cryptokey-Freigabe — ohne
+      # sie verwirft WireGuard die Pakete, die per Policy-Rule in wg0 zeigen.
+      # Der Host selbst bleibt auf route64, weil dort ::/1 und 8000::/1 als
+      # spezifischere Routen liegen.
+      "::/0"
     ];
+  };
+
+  # Pod-IPv6 (Cilium, nixdas /56) für Internet-Ziele über den wg0-Tunnel zu
+  # nixda schicken; Cluster-interne Ziele weiter über die main-Tabelle, damit
+  # Pod↔Pod und Pod→Node nicht durch den Tunnel laufen.
+  # nixda routet das /56 nativ (kein NAT66) und hat die Rückroute für das
+  # Pod-CIDR von RackNerd in seiner Peer-Konfiguration.
+  systemd.services.racknerd-pod-egress = {
+    description = "Policy-Routing: Pod-IPv6-Egress über wg0 zu nixda";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "systemd-networkd.service" ];
+    partOf = [ "systemd-networkd.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    script = ''
+      ${pkgs.iproute2}/bin/ip -6 rule add pref 100 from 2a02:21b4:8c69:6300::/56 to 2a02:21b4:8c69:6300::/56 lookup main 2>/dev/null || true
+      ${pkgs.iproute2}/bin/ip -6 rule add pref 200 from 2a02:21b4:8c69:6300::/56 lookup 100 2>/dev/null || true
+      ${pkgs.iproute2}/bin/ip -6 route replace default dev wg0 table 100
+    '';
   };
 
   services.k3s = {
