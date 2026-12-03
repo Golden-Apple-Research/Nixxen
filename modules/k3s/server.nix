@@ -40,6 +40,20 @@
       "--tls-san=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
       "--tls-san=fd42:7::1"
 
+      # --- OIDC-Auth am API-Server (Keycloak, Headlamp) ---
+      # Headlamp leitet den User-OIDC-Token als Bearer direkt an den
+      # API-Server weiter; ohne diese Flags gibt der Server 401. Audience
+      # "headlamp" steckt per oidc-audience-mapper im Access-Token (Keycloak
+      # Default aud="account" reicht nicht), Gruppen per
+      # oidc-usermodel-groups-mapper in den `groups`-Claim — RBAC-Binding:
+      # k3s/headlamp/rbac.yaml. Apiserver fetcht Discovery + JWKS von der
+      # Issuer-URL (Mikrotik löst intra.0x84.ch auf); TLS muss zur System-CA
+      # passen (Let's Encrypt via cert-manager), sonst --oidc-ca-file nötig.
+      "--kube-apiserver-arg=oidc-issuer-url=https://auth.intra.0x84.ch/realms/0x84-ch"
+      "--kube-apiserver-arg=oidc-client-id=headlamp"
+      "--kube-apiserver-arg=oidc-username-claim=email"
+      "--kube-apiserver-arg=oidc-groups-claim=groups"
+
       # --- etcd-Snapshots nach Cloudflare R2 (Backup, kein HA) ---
       # Funktioniert nur mit embedded etcd (--cluster-init).
       # Credentials NICHT als Flag (wären in `ps` sichtbar), sondern als
@@ -52,6 +66,7 @@
       "--etcd-snapshot-schedule-cron=0 */6 * * *"
       "--etcd-s3-retention=10"
       "--etcd-s3-timeout=5m"
+
     ];
 
     # Node-Token für die Agenten auslesen (auf nixda):
