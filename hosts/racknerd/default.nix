@@ -114,9 +114,13 @@
     serverAddr = lib.mkForce "https://[fd42:7::1]:6443";
     extraKubeletConfig = {
       # RAM für NixOS, SSH, WireGuard und k3s beim Scheduling abziehen.
-      systemReserved.memory = "256Mi";
+      # 256Mi/250Mi kosteten 506Mi von 2471Mi Capacity -> allocatable nur
+      # 1965Mi, wodurch omnigent + JuiceFS-Mount-Pod nicht mehr passten.
+      # Der Host hat 2,4G Swap: lieber sporadisch swappen als Requests
+      # verweigern. Allocatable jetzt 2215Mi.
+      systemReserved.memory = "128Mi";
       # Pods kontrolliert evicten, bevor der systemweite OOM-Killer eingreift.
-      evictionHard."memory.available" = "250Mi";
+      evictionHard."memory.available" = "100Mi";
     };
     extraFlags = lib.mkForce ''
       --node-ip=fd42:7::4 \
