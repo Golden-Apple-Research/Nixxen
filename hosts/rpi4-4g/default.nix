@@ -1,9 +1,9 @@
 # k3s-Worker: Raspberry Pi 4, 4 GB RAM
 {
-  config,
+  # config,
   lib,
-  pkgs,
-  nixos-hardware,
+  # pkgs,
+  # nixos-hardware,
   nixpkgs,
   ...
 }:

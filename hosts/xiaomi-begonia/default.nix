@@ -10,9 +10,9 @@
 #      stehen in der README
 #   4. Boot läuft über unsere boot.img (mkbootimg), kein Standard-Bootloader
 {
-  config,
-  lib,
-  pkgs,
+  # config,
+  # lib,
+  # pkgs,
   ...
 }:
 
