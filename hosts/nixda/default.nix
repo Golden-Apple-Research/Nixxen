@@ -96,6 +96,38 @@
       IdentitiesOnly yes
   '';
 
+  # DNS64 für das IPv6-only k3s-Cluster: Pods können keine IPv4-DNS-Upstreams
+  # erreichen (Cilium enable-ipv4=false) und IPv4-only-Ziele (github.com!) nur
+  # via NAT64. Unbound synthetisiert AAAA aus A mit dem Jool-pool6-Prefix
+  # (2a02:21b4:8c69:63ff::/96) und forwarded sonst auf den Mikrotik.
+  # CoreDNS forwardet hierher (LAN-IPv6), nicht mehr auf /etc/resolv.conf.
+  services.unbound = {
+    enable = true;
+    settings = {
+      server = {
+        interface = [ "127.0.0.1" "::1" "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2" ];
+        access-control = [
+          "127.0.0.0/8 allow"
+          "::1/128 allow"
+          "2a02:21b4:8c69:6304::/62 allow"   # Pod-CIDR
+          "2a02:21b4:8c69:6308::/112 allow"  # Service-CIDR
+        ];
+        # dns64-Modul muss VOR validator/iterator in der Chain stehen
+        module-config = "dns64 validator iterator";
+      };
+      dns64.prefix = "2a02:21b4:8c69:63ff::/96";  # = jool pool6
+      forward-zone = [{
+        name = ".";
+        forward-addr = [ "192.168.88.1" "1.1.1.1" ];  # Mikrotik, Fallback
+      }];
+    };
+  };
+
+  # nixda selbst nutzt den lokalen Unbound (profitiert ebenfalls von DNS64)
+  networking.nameservers = [ "::1" "127.0.0.1" ];
+  networking.firewall.allowedTCPPorts = [ 53 ];
+  networking.firewall.allowedUDPPorts = [ 53 ];
+
   # Xiaomi ist per USB-Tethering (Ethernet over USB) angeschlossen:
   # Auf dem Handy "USB-Tethering" aktivieren → Interface usb0.
   # Standardmäßig holt sich jeder Interface per DHCP eine Adresse.
