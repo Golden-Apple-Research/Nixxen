@@ -52,10 +52,8 @@
     chain --autofree https://boot.netboot.xyz
   '';
 
-  # Zusätzlich zum Hardware-Key des Notebooks darf dieser Host-spezifische
-  # Key den ersten bzw. späteren Recovery-Zugang verwenden.
   users.users.root.openssh.authorizedKeys.keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFILlnKJL3G5oR+t8UT+A/g938qe7CiJlDDNa9wQ38gJ root@racknerd-3297d23"
+    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIE0eEEBd//xMxb9O3662lYYnKN2o8Q4BJh0NSbMVoSfIAAAACHNzaDpyb290 root@tsathoggua"
   ];
 
   # Die Private Keys liegen als reine Schlüsseldateien unter /etc/wireguard

@@ -34,11 +34,9 @@
   hardware.enableRedistributableFirmware = lib.mkForce false;
   boot.supportedFilesystems.zfs = lib.mkForce false;
 
-  # Notfall-/Installations-Zugang mit normalem Ed25519-Key. Der
-  # sk-ssh-Key aus hosts/common braucht das FIDO-Stöckchen, das am
-  # headless Pi-Deploy nicht verfügbar ist.
+
   users.users.root.openssh.authorizedKeys.keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFILlnKJL3G5oR+t8UT+A/g938qe7CiJlDDNa9wQ38gJ root@racknerd-3297d23"
+    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIE0eEEBd//xMxb9O3662lYYnKN2o8Q4BJh0NSbMVoSfIAAAACHNzaDpyb290 root@tsathoggua"
   ];
 
   # Overlay-Verbindung zu nixda (Hub) – PubKey von nixda eintragen
