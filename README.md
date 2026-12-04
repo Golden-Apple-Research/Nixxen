@@ -112,6 +112,15 @@ nix build .#nixosConfigurations.rpi4-4g.config.system.build.sdImage
 # Ergebnis mit zstd/`dd` auf die SD-Karte schreiben
 ```
 
+**Status `rpi4-4g`:** Import aktiv, Kiste bootet komplett vom USB-Stick
+(`sda1` = `FIRMWARE` FAT mit RPi-Firmware + u-boot, `sda2` = `NIXOS_SD` ext4 als
+Root, wächst beim ersten Boot auf die volle Stick-Größe). Kein GRUB: der Pi hat
+kein UEFI, gebootet wird über `config.txt` → `u-boot-rpi4.bin` → `extlinux` in
+`/boot` auf ext4. Das alte Ubuntu Core auf der SD ist intakt, aber nicht mehr
+bootbar — seine Bootdateien liegen in `ubuntu-seed/disabled/`. Details und
+Build-Fallen (binfmt/qemu, `allowSubstitutes = false` der Kernelmodule):
+`../notes/summaries/nixos-rpi4-4g-usb-install.md`.
+
 ### k3s-Cluster in Betrieb nehmen
 
 1. **nixda zuerst deployen** – startet den k3s-Server.
