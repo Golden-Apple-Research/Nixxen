@@ -53,14 +53,14 @@
   };
 
   # mDNS (.local-Namen im LAN), hilfreich für die k3s-Nodes
-  services.avahi = {
-    enable = true;
-    nssmdns4 = true;
-    publish = {
-      enable = true;
-      addresses = true;
-    };
-  };
+  # services.avahi = {
+  #   enable = true;
+  #   nssmdns4 = true;
+  #   publish = {
+  #     enable = true;
+  #     addresses = true;
+  #   };
+  # };
 
   environment.systemPackages = with pkgs; [
     btop
