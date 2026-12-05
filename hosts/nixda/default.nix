@@ -63,9 +63,15 @@
   # brauchen ab jetzt ein manuelles `systemctl restart k3s`.
   #
   # Empfehlung für nixda: `nixos-rebuild boot` + Reboot statt `switch`.
+  #
+  # NICHT gepinnt: sshd. NixOS startet sshd beim switch absichtlich neu, denn
+  # sshd liest /etc/pam.d/sshd pro Verbindung neu ein. Läuft nach einem
+  # nixpkgs-Bump noch der alte Prozess, lädt er die neuen PAM-Module gegen
+  # seine alte glibc → "GLIBC_2.43 not found" → jede neue Anmeldung scheitert
+  # mit "Connection closed" (gesehen 2026-12-05). Bestehende Sessions
+  # überleben der Neustart, er ist also unproblematisch.
   systemd.services.systemd-networkd.restartIfChanged = false;
   systemd.services.jool-nat64-default.restartIfChanged = false;
-  systemd.services.sshd.restartIfChanged = false;
   systemd.services.k3s.restartIfChanged = false;
 
   # WireGuard-Hub für den k3s-Cluster (Client-Peers unten eintragen)
