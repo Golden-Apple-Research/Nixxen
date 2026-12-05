@@ -187,7 +187,15 @@
       # Request, Envoy wiederholt SYN-ACK, OIDC laeuft in einen Timeout
       # (2026-11-29). Marks entstehen lokal im Cilium-Datenpfad und kommen
       # nicht als Paketmerkmal von ausserhalb; nur diese Pakete ausnehmen.
-      ip6tables -I nixos-fw-rpfilter 1 -m mark ! --mark 0x0/0xf00 -j RETURN
+      #
+      # Nativ per nft statt `ip6tables -m mark`: unter 26.11 brach die
+      # ip6tables-Variante den Firewall-Start mit "No chain/target/match by
+      # that name" ab (2026-12-05), waehrend dasselbe Binary interaktiv
+      # durchlief. iptables-nft legt seine Ketten als <family> <table>
+      # <chain> an, hier also ip6 mangle nixos-fw-rpfilter — dieselbe Regel
+      # (Mark-Bits 8-11 gesetzt -> rpfilter ueberspringen), ohne xtables-
+      # Compat. Absoluter Pfad: nft liegt nicht im PATH des Firewall-Units.
+      "${pkgs.nftables}/bin/nft" insert rule ip6 mangle nixos-fw-rpfilter mark and 0xf00 != 0x0 counter return
 
       ip6tables -A nixos-fw -i lxc+ -p udp --dport 53 -j nixos-fw-accept
       ip6tables -A nixos-fw -i lxc+ -p tcp --dport 53 -j nixos-fw-accept
