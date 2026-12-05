@@ -2,13 +2,31 @@
 
 {
   # eno1 und USB-Ethernet transparent ins Mikrotik-LAN bridgen.
-  # nixda selbst bekommt seine Adresse auf br0, NICHT mehr auf eno1.
-  # Vor dem Switch: DHCP-Reservierung für nixda auf dem Mikrotik prüfen —
-  # br0 kann eine andere MAC als eno1 bekommen. Die LAN-Adresse muss stabil
-  # 192.168.88.123 bleiben (k3s/TLS-SANs, Jool pool4, Mikrotik-Routen).
+  # nixda selbst bekommt seine Adresse auf br0, NICHT mehr auf eno1 —
+  # die LAN-Adresse muss stabil 192.168.88.123 bleiben (k3s/TLS-SANs,
+  # Jool pool4, Mikrotik-Routen). br0 trägt deshalb eno1s MAC (unten),
+  # dazu passend der statische DHCP-Lease in
+  # terraform-local/mikrotik/src/micro1-config.rsc.
   systemd.network.netdevs."10-br0".netdevConfig = {
     Name = "br0";
     Kind = "bridge";
+
+    # Identität pinnen – sonst wandert nixda bei jedem Update.
+    # Ohne MACAddress bekommt das Bridge-Netdev eine eigene, aus Machine-ID +
+    # Netdev-Namen abgeleitete MAC (gemessen 2026-12-05: 92:22:1a:1a:72:e8).
+    # Damit ändern sich zwei Dinge, an denen hartcodierte Adressen hängen:
+    #   · DHCP: die Mikrotik-Reservierung gilt für eno1s MAC → .123 fällt weg
+    #   · SLAAC-IPv6: EUI-64 aus der br0-MAC → k3s nodeIP, tls-san, jool
+    #     (pool4 = 192.168.88.123) und die Mikrotik-Statics passen nicht mehr
+    # Ergebnis am 2026-12-05: nixda kam als .115 + …:9022:1aff:fe1a:72e8
+    # hoch, k3s lief in einen Restart-Loop (node-ip nicht am Interface) –
+    # das sah wie ein Absturz aus. Details:
+    # notes/summaries/nixda-update-identitaetswechsel.md
+    #
+    # Mit eno1s MAC kommen 192.168.88.123 und
+    # 2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2 unverändert zurück.
+    # Voraussetzung auf dem Mikrotik: DHCP-Reservierung dieser MAC → .123.
+    MACAddress = "98:e7:f4:bd:b6:a2";
   };
 
   systemd.network.networks."10-lan" = {
@@ -31,7 +49,15 @@
 
   systemd.network.networks."30-br0" = {
     matchConfig.Name = "br0";
-    networkConfig.DHCP = "yes";
+    networkConfig = {
+      DHCP = "yes";
+
+      # Adresse beim Stoppen von networkd NICHT freigeben. Ein switch
+      # restartet networkd (bei einem nixpkgs-Bump sogar garantiert, weil
+      # systemd neu gebaut wird) – ohne das ist nixda in genau dem Moment
+      # offline und holt danach ggf. einen anderen Lease.
+      KeepConfiguration = "yes";
+    };
 
     # Übergang: Xiaomi ist bis zur NetworkManager-Umstellung unter
     # 172.16.42.1 erreichbar. Entfernen, sobald es seinen .88-Lease nutzt.

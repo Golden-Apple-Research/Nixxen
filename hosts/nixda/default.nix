@@ -43,6 +43,31 @@
   # erst prüfen, dass DHCP auf eno1 über networkd weiter funktioniert!
   networking.useNetworkd = true;
 
+  # hardware-configuration.nix setzt networking.useDHCP = mkDefault true.
+  # Das erzeugt 99-ethernet-default-dhcp.network mit `Match: Type=ether` –
+  # das matcht auch eno1, den Bridge-Port von br0. eno1 holte sich dadurch
+  # einen zweiten Lease (zweite IPv4 + zweite Default-Route, verwirrt
+  # rpfilter/Ping). DHCP gehört ausschließlich auf br0 (30-br0.network).
+  networking.useDHCP = lib.mkForce false;
+
+  # --- Update-Robustheit: nicht die halbe Welt im switch restarten -------
+  # Ein nixpkgs-Bump baut systemd neu → JEDE Unit-Datei ändert sich → der
+  # switch restartet sonst networkd, sshd, k3s, jool, unbound, … mitten im
+  # Betrieb. Auf einem Router + Control-Plane-Node reißt das das Netz weg
+  # und hinterlässt einen halb aktivierten Zustand (genau das passiert am
+  # 2026-12-05). Diese Units starten deshalb nicht mehr per Aktivierung neu;
+  # Änderungen greifen beim nächsten Reboot oder bewusst per
+  # `systemctl restart <unit>`.
+  #
+  # Folge für k3s: geänderte extraFlags/nodeIP aus modules/k3s/server.nix
+  # brauchen ab jetzt ein manuelles `systemctl restart k3s`.
+  #
+  # Empfehlung für nixda: `nixos-rebuild boot` + Reboot statt `switch`.
+  systemd.services.systemd-networkd.restartIfChanged = false;
+  systemd.services.jool-nat64-default.restartIfChanged = false;
+  systemd.services.sshd.restartIfChanged = false;
+  systemd.services.k3s.restartIfChanged = false;
+
   # WireGuard-Hub für den k3s-Cluster (Client-Peers unten eintragen)
   services.nixxen.wireguard = {
     enable = true;

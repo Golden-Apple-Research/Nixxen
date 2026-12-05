@@ -25,11 +25,13 @@ let
   upstreamDNS = "2a02:21b4:8c69:6300::1"; # Mikrotik
 
   # IPv4-Adresse des Hosts, mit der NAT64 die Quelladresse maskiert.
-  # MUSS die aktuelle Adresse von eno1 sein — prüfen: `ip -4 addr show eno1`.
-  # 2026-11-17: 192.168.88.123 (früher .117 — DHCP-Lease hatte gewechselt,
-  # genau dadurch wird pool4 ungültig).
-  # TODO Mikrotik: statisches DHCP-Lease für nixda auf .123 setzen, sonst
-  # bricht NAT64 beim nächsten Lease-Wechsel erneut.
+  # MUSS die aktuelle Adresse von br0 sein — prüfen: `ip -4 addr show br0`.
+  # Seit dem Bridge-Umzug (2026-12-04) hängt die Adresse an der br0-MAC; sie
+  # ist in hosts/nixda/ethernet-gateway.nix auf eno1s MAC gepinnt, damit
+  # .123 stabil bleibt. Ohne diesen Pin wandert der Lease (gesehen: .123 →
+  # .115) und pool4 wird ungültig.
+  # TODO Mikrotik: DHCP-Reservierung 98:e7:f4:bd:b6:a2 → 192.168.88.123
+  # setzen, dann ist die Adresse auch formal garantiert.
   nat64Pool4 = "192.168.88.123";
 in
 {

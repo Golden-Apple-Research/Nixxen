@@ -73,6 +73,12 @@
     # (pkg/daemons/agent/agent_linux.go: argsMap["node-ip"] = cfg.NodeIP),
     # ein zusätzliches --kubelet-arg=node-ip=… ist redundant. Ohne node-ip
     # nimmt das kubelet IPv4 als primäre Familie — im IPv6-only-Cluster falsch.
+    #
+    # ACHTUNG: das ist eine EUI-64-SLAAC-Adresse aus der br0-MAC. Sie bleibt
+    # nur stabil, weil br0 in hosts/nixda/ethernet-gateway.nix auf eno1s MAC
+    # gepinnt ist (dieser Wert hier ist die IPv6 zu 98:e7:f4:bd:b6:a2).
+    # Ändert sich die br0-MAC, zeigt node-ip ins Leere → k3s-Restart-Loop
+    # (2026-12-05). Dann hier und in den tls-san-Zeilen nachziehen.
     nodeIP = "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2";
 
     # Zone = L2-Domäne/Site, nicht Provider-Zone: nixda und rpi4 hängen am
