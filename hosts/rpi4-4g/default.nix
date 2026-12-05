@@ -22,6 +22,11 @@
 
   networking.hostName = "rpi4-4g";
 
+  # Eigenes /128 aus dem LAN-Präfix als Node-IP (Single-Stack IPv6: sonst
+  # nimmt das kubelet IPv4 als primäre Familie). Landet als --node-ip in k3s
+  # und von dort im kubelet.
+  services.k3s.nodeIP = "2a02:21b4:8c69:6300:f84d:6dab:83fd:74c2";
+
   # Wurzel liegt auf dem USB-Stick (ext4, Label NIXOS_SD — siehe
   # modules/hardware/rpi4.nix). Die Wurzel-Partition wächst beim ersten
   # Boot auf die volle Stick-Größe (sdImage.expandOnBoot).

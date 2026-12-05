@@ -11,10 +11,10 @@
     enable = true;
     role = "agent";
 
-    # Control Plane ist nixda – Auflösung muss funktionieren (DNS, mDNS oder
-    # statischer Eintrag). Notfalls hier die IP eintragen:
-    # TODO: feste IP für nixda festlegen
-    serverAddr = lib.mkDefault "https://nixda.home.arpa:6443";
+    # Control Plane ist nixda. Bewusst per IPv6-Literal statt
+    # nixda.home.arpa: der Agent startet früh im Boot, dann ist mDNS/DNS oft
+    # noch nicht da — der Node bliebe NotReady, bis der Name auflösbar ist.
+    serverAddr = lib.mkDefault "https://[2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2]:6443";
 
     # Token vom Server holen und auf den Worker kopieren:
     #   sudo cat /var/lib/rancher/k3s/server/node-token   # auf nixda
@@ -24,9 +24,19 @@
     # Kein flannel mehr (Cilium, siehe modules/k3s/server.nix).
     #
     # Single-Stack IPv6: jeder Agent braucht seine eigene IPv6 als node-ip,
-    # sonst nimmt das kubelet IPv4 als primäre Familie. Pro Host setzen:
-    #   services.k3s.extraFlags = lib.mkForce
-    #     "--node-ip=2a02:21b4:8c69:6300:<iid>";
+    # sonst nimmt das kubelet IPv4 als primäre Familie. Pro Host setzen,
+    # z. B. hosts/rpi4-4g/default.nix:
+    #   services.k3s.nodeIP = "2a02:21b4:8c69:6300:<iid>";
+    nodeIP = lib.mkDefault null;
+
+    # Zone = L2-Domäne/Site. Default für alle Heim-Hosts (nixda, rpi4-4g,
+    # rpi4-8g, xiaomi-begonia); racknerd übersteuert auf "wan".
+    # kubernetes.io/arch setzt das kubelet selbst — kein Custom-Label nötig.
+    nodeLabel = lib.mkDefault [
+      "topology.kubernetes.io/zone=lan"
+      "homelab.0x84.ch/network=lan"
+    ];
+
     extraFlags = lib.mkDefault "";
   };
 

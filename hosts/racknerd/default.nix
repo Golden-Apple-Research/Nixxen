@@ -139,6 +139,14 @@
   services.k3s = {
     # API ausschließlich über das direkte Overlay.
     serverAddr = lib.mkForce "https://[fd42:7::1]:6443";
+    # node-ip aus dem Overlay. k3s reicht die Node-IP selbst an das kubelet
+    # weiter (pkg/daemons/agent/agent_linux.go), ein zusätzliches
+    # --kubelet-arg=node-ip=… ist redundant und ist rausgeflogen.
+    nodeIP = lib.mkForce "fd42:7::4";
+    nodeLabel = lib.mkForce [
+      "topology.kubernetes.io/zone=wan"
+      "homelab.0x84.ch/network=wan"
+    ];
     extraKubeletConfig = {
       # RAM für NixOS, SSH, WireGuard und k3s beim Scheduling abziehen.
       # 256Mi/250Mi kosteten 506Mi von 2471Mi Capacity -> allocatable nur
@@ -149,10 +157,6 @@
       # Pods kontrolliert evicten, bevor der systemweite OOM-Killer eingreift.
       evictionHard."memory.available" = "100Mi";
     };
-    extraFlags = lib.mkForce ''
-      --node-ip=fd42:7::4 \
-      --kubelet-arg=node-ip=fd42:7::4
-    '';
   };
 
   # Der allgemeine Agent öffnet diese Ports global. Auf der öffentlich

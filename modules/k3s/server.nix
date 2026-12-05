@@ -32,9 +32,8 @@
       # kube-controller-manager-Flag (k3s kennt es nur via
       # --kube-controller-manager-arg) und der Default für IPv6 ist /64 —
       # passt zu cluster-cidr /62 (4× /64 für Nodes).
-      # kubelet nimmt sonst IPv4 als primäre Familie
-      "--node-ip=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
-      "--kubelet-arg=node-ip=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
+      # node-ip steht NICHT hier, sondern als services.k3s.nodeIP unten
+      # (k3s reicht es selbst an das kubelet weiter).
 
       "--tls-san=nixda.home.arpa"
       "--tls-san=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
@@ -69,6 +68,38 @@
 
     ];
 
+    # --- Node-Adresse & Labels deklarativ --------------------------------
+    # k3s setzt das kubelet-Flag aus cfg.NodeIP selbst
+    # (pkg/daemons/agent/agent_linux.go: argsMap["node-ip"] = cfg.NodeIP),
+    # ein zusätzliches --kubelet-arg=node-ip=… ist redundant. Ohne node-ip
+    # nimmt das kubelet IPv4 als primäre Familie — im IPv6-only-Cluster falsch.
+    nodeIP = "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2";
+
+    # Zone = L2-Domäne/Site, nicht Provider-Zone: nixda und rpi4 hängen am
+    # selben Mikrotik, racknerd nicht. CoreDNS nutzt die Zone bereits als
+    # topologySpread-Key (Zone: ScheduleAnyway) und DNS soll nicht über den
+    # WireGuard-VPS laufen. Die Architektur steht schon als
+    # kubernetes.io/arch=amd64|arm64 am Node (setzt das kubelet selbst) —
+    # dafür braucht es kein eigenes Label.
+    nodeLabel = [
+      "topology.kubernetes.io/zone=lan"
+      "homelab.0x84.ch/network=lan"
+    ];
+
+    # --- Warum packaged Addons nur per --disable weggehen -----------------
+    # k3s schreibt seine Addon-Manifeste bei JEDEM Serverstart unbedingt nach
+    # /var/lib/rancher/k3s/server/manifests (pkg/deploy/stage.go: os.WriteFile).
+    # services.k3s.manifests legt dort Symlinks in den /nix/store — ein
+    # Manifest mit dem Namen eines packaged Addons ("coredns.yaml") würde
+    # also durch den Symlink in den read-only Store schreiben und den
+    # Serverstart abbrechen. Eigene Varianten brauchen deshalb
+    # "--disable=coredns" + ein Manifest mit ANDEREM Namen.
+    # .skip-Dateien (traefik.yaml.skip) wirken nur zur Laufzeit: k3s staged
+    # die Datei trotzdem, der Watcher ignoriert sie nur. --disable ist beides
+    # (kein Staging + Datei wird aktiv entfernt; servicelb setzt zusätzlich
+    # automatisch Skips["ccm"]).
+    # Die --disable-Flags oben bleiben also Flags — mit Absicht.
+
     # Node-Token für die Agenten auslesen (auf nixda):
     #   sudo cat /var/lib/rancher/k3s/server/node-token
     # TODO: Token per sops-nix auf alle Worker ausrollen (siehe README)
@@ -82,6 +113,13 @@
   # `k3s etcd-snapshot ls` prüfen).
   # "-"-Präfix: Datei ist optional, k3s startet auch ohne (dann schlagen nur
   # die S3-Snapshots fehl, bis die Credentials angelegt sind).
+  #
+  # TODO(sops): sobald sops-nix konfiguriert ist (hosts/common/default.nix
+  # importiert es schon), das Secret als Template rendern und stattdessen
+  #   services.k3s.environmentFile = config.sops.secrets."k3s-etcd-s3.env".path;
+  # setzen — gleiche Wirkung, aber im Nix-Management. Achtung: die Option ist
+  # `nullOr path` und kennt KEIN "-"-Präfix; fehlt die Datei, startet die Unit
+  # nicht mehr. Deshalb erst umstellen, wenn das sops-Secret existiert.
   systemd.services.k3s.serviceConfig.EnvironmentFile =
     lib.mkDefault "-/root/secrets/k3s-etcd-s3.env";
 
