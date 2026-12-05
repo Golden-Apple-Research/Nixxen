@@ -53,6 +53,37 @@
       51820 # wg
       51821 # wg
     ];
+    # Cilium: der Proxy-Pfad (Cilium Gateway/Envoy, L7-Policies) läuft über
+    # cilium_host/cilium_net in die Input-Chain. Ohne trustedInterfaces
+    # verwirft die Firewall (policy drop) genau diese Pakete — Symptom auf
+    # rpi4-4g/racknerd (2026-12-05): TCP-Connect zur Gateway-VIP klappt,
+    # danach kommt nie eine Antwort (Envoy sieht die Verbindung nicht),
+    # OIDC-Discovery der oauth2-proxies läuft in den Timeout. Von nixda
+    # und aus dem Host-Netz ging es, weil dort die Server-Firewall greift
+    # (modules/k3s/server.nix hat genau diese Ausnahmen seit 2026-11-27).
+    # Gleiche TODOs wie beim Server: auf nötige Ports einschränken.
+    trustedInterfaces = [
+      "cilium_host"
+      "cilium_net"
+    ];
+    checkReversePath = "loose";
+    # Gleiches Bild wie beim Server (Kommentar dort, 2026-11-29): NixOS-rpfilter
+    # prüft bei "loose" auch den FWMark (fib saddr . mark); der Cilium-
+    # Proxy-Mark leitet die Prüfung in die TPROXY-Tabelle und die Quelle
+    # gilt fälschlich als nicht routingfähig -> rpfilter-Drop. Deshalb
+    # markierte Pakete in nixos-fw-rpfilter überspringen. Nativ per nft
+    # (iptables-nft-Backend, siehe Hinweis zum ip6tables-Problem in
+    # server.nix); absoluter Pfad, da nft nicht im PATH der Firewall-Unit.
+    # Dazu die DNS-Freigabe Pod -> Host (CoreDNS forwarded externe Zonen auf
+    # unbound/DNS64 auf nodeIPv6:53, kommt via lxc+ in der Input-Chain an).
+    extraCommands = ''
+      "${pkgs.nftables}/bin/nft" insert rule ip6 mangle nixos-fw-rpfilter mark and 0xf00 != 0x0 counter return
+
+      ip6tables -A nixos-fw -i lxc+ -p udp --dport 53 -j nixos-fw-accept
+      ip6tables -A nixos-fw -i lxc+ -p tcp --dport 53 -j nixos-fw-accept
+    '';
+    # extraForwardRules gilt NUR fuer backend = "nftables" und wird hier
+    # (iptables-nft) still ignoriert — harmlos, aber wirkungslos.
     # 8472/udp (Flannel VXLAN) entfällt — Cilium, routingMode=native.
     # forward-chain hat policy drop: Cilium-veths explizit erlauben.
     extraForwardRules = ''

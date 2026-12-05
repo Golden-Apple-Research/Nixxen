@@ -199,6 +199,17 @@
 
       ip6tables -A nixos-fw -i lxc+ -p udp --dport 53 -j nixos-fw-accept
       ip6tables -A nixos-fw -i lxc+ -p tcp --dport 53 -j nixos-fw-accept
+
+      # DNS aus dem Pod-Netz (2a02:...:6304::/62 = alle Node-Pod-CIDRs) an
+      # unbound auf nodeIPv6:53. Die lxc+-Regeln oben greifen nur fuer Pods
+      # auf nixda selbst; CoreDNS auf rpi4-4g/racknerd kommt ueber eno1/wg0
+      # herein und lief ohne diese Freigabe in einen Timeout. Befund
+      # 2026-12-05: externe Aufloesung aus rpi4-Pods scheiterte (CoreDNS
+      # "read udp ... ->[nixda]:53: i/o timeout", LibreChat-Cold-Start mit
+      # "querySrv ESERVFAIL _mongodb._tcp...mongodb.net"), waehrend
+      # racknerd ueber die wg0-Trust-Regel weiterhin aufloeste.
+      ip6tables -A nixos-fw -s 2a02:21b4:8c69:6304::/62 -p udp --dport 53 -j nixos-fw-accept
+      ip6tables -A nixos-fw -s 2a02:21b4:8c69:6304::/62 -p tcp --dport 53 -j nixos-fw-accept
     '';
     # Hinweis: diese NixOS-Firewall läuft mit dem iptables-Backend
     # (iptables-nft). extraInputRules/extraForwardRules gelten NUR für
