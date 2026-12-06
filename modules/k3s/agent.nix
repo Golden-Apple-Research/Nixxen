@@ -66,7 +66,7 @@
       "cilium_host"
       "cilium_net"
     ];
-    checkReversePath = "loose";
+    # checkReversePath = "loose";
     # Gleiches Bild wie beim Server (Kommentar dort, 2026-11-29): NixOS-rpfilter
     # prüft bei "loose" auch den FWMark (fib saddr . mark); der Cilium-
     # Proxy-Mark leitet die Prüfung in die TPROXY-Tabelle und die Quelle
