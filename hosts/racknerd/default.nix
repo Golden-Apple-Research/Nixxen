@@ -13,14 +13,14 @@
 
   networking.hostName = "racknerd";
 
-  # Kleine VPS: kalte Speicherseiten zuerst komprimiert im RAM auslagern.
-  # Die vorhandene 1,2-GiB-Swappartition auf vda3 bleibt als Fallback aktiv.
-  zramSwap = {
-    enable = true;
-    algorithm = "zstd";
-    memoryPercent = 50;
-    priority = 100;
-  };
+  # Kein zram (2026-12-07 entfernt). Verdacht: zram (50% von ~2,2 GiB, zstd)
+  # plus die 1,2-GiB-Swappartition auf vda3 ergeben eine Reclaim-Schleife —
+  # sobald der komprimierte Speicher voll lief, pendelten Seiten zwischen zram
+  # und Disk-Swap. Auffaellig war dauerhaft hohe CPU-Last aus alloy (Logs
+  # schreiben/tailen) ohne Ruhephase. Erst ohne zram beobachten; kommt die Last
+  # zurueck, liegt es an alloy selbst (Promtail-Positionen, viele Pod-Logs).
+  # Die vda3-Swappartition (hosts/racknerd/hardware-configuration.nix) bleibt
+  # als Fallback aktiv.
 
   networking.useNetworkd = true;
   networking.useDHCP = false;
