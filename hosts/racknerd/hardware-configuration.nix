@@ -27,5 +27,5 @@
     fsType = "ext4";
   };
 
-  swapDevices = [ { device = "/dev/vda3"; } ];
+  # swapDevices = [ { device = "/dev/vda3"; } ];
 }
