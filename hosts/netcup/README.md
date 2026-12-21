@@ -11,7 +11,7 @@ fertiges qcow2-Abbild, das über die SCP auf die Platte importiert wird.
 
 | Datei | Zweck |
 |---|---|
-| `default.nix` | Produktivkonfiguration (k3s-Agent, WireGuard, Firewall, Filesysteme) |
+| `default.nix` | Produktivkonfiguration (k3s-Agent, WireGuard, NetBird-Underlay, Firewall, Filesysteme) |
 | `network.nix` | Statische IPv6-Konfiguration von `ens3` (ISO und Host) |
 | `diagnostics.nix` | Eigenständige Diagnose-ISO (importiert `default.nix` nicht) |
 | `tools.nix` | Netzwerk-Diagnosesuite, nur in der Diagnose-ISO |
@@ -49,19 +49,29 @@ das deutlich; ohne KVM läuft es, dauert aber deutlich länger.
 ## 3. Nach dem ersten Boot
 
 Der Host startet mit statischem IPv6, SSH nur per Key (die Keys/Hashes aus
-`hosts/common`), aber **ohne** K3s-Token und mit einem frisch erzeugten
-WireGuard-Key. Deshalb zuerst:
+`hosts/common`), aber **ohne** K3s-Token, **ohne** NetBird-Setup-Key und mit
+einem frisch erzeugten WireGuard-Key. Der direkte Pfad Heimnetz → netcup ist
+auf IP-Ebene unterbrochen (aus RackNerd erreichbar, aus dem Heimnetz 100 % Loss
+auf `2a03:4000:2:2ec::/64`); wg0 läuft deshalb durch NetBird
+(`modules/vpn/netbird-k3s.nix`, Design A: NetBird = Transport, k3s unverändert).
+
+Reihenfolge (SSH nur per Sprungbrett, bis das Routing geklärt ist):
 
 ```bash
-# Auf netcup (ueber die oeffentliche IPv6):
-ssh root@2a03:4000:2:2ec::10
+# 1. Setup-Key (aus dem Secret-Store) auf netcup ablegen -- Login-Dienst startet sonst nicht
+ssh -J racknerd root@2a03:4000:2:2ec::10
+sudo install -d -m 700 /var/lib/secrets/netbird
+sudo sh -c 'umask 077; cat > /var/lib/secrets/netbird/setup-key'   # Key einfügen, Enter, Ctrl-D
+sudo systemctl restart netbird-k3s netbird-k3s-login
 
-# 1. WireGuard-Public-Key ermitteln (der Private Key bleibt auf dem Host)
+# 2. NetBird-Adresse im Panel (Peers -> netcup) ablesen; ist dieselbe wie:
+sudo netbird status -d | grep -E 'NetBird IP|NetBird IPv6'
+# 3. WireGuard-Public-Key ermitteln (der Private Key bleibt auf dem Host)
 sudo cat /etc/wireguard/wg0.key | wg pubkey
 ```
 
-Den Key auf **nixda** als Peer eintragen (`hosts/nixda/default.nix`, Vorlage
-dort auskommentiert), anschließend nixda deployen und den Tunnel prüfen:
+Den NetBird-Endpoint und den wg-Public-Key auf **nixda** eintragen
+(`hosts/nixda/default.nix`, Vorlage dort auskommentiert), nixda deployen:
 
 ```bash
 # Auf nixda
@@ -70,8 +80,8 @@ sudo wg show wg0 latest-handshakes   # netcup-Peer sollte erscheinen
 sudo cat /var/lib/rancher/k3s/server/node-token
 ```
 
-Den Node-Token auf netcup ablegen (nicht ins Git), danach startet der
-k3s-Agent beim nächsten Restart von selbst:
+Node-Token auf netcup ablegen (nicht ins Git), danach startet der k3s-Agent
+beim nächsten Restart von selbst:
 
 ```bash
 # Auf netcup
@@ -86,7 +96,8 @@ sudo k3s kubectl get nodes -o wide   # netcup sollte Ready werden
 ```
 
 Bis der Token liegt, startet die k3s-Unit nicht (Restart-Loop im Journal) —
-das ist erwartet und harmlos.
+das ist erwartet und harmlos. Das Gleiche gilt für `netbird-k3s-login` ohne
+Setup-Key.
 
 ## Netzwerk
 

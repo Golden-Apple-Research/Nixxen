@@ -16,6 +16,7 @@
     ./network.nix
     ../../modules/k3s/agent.nix
     ../../modules/vpn/wireguard.nix
+    ../../modules/vpn/netbird-k3s.nix
   ];
 
   networking.hostName = "netcup";
@@ -51,11 +52,15 @@
   };
   boot.growPartition = true;
 
+  users.users.root.openssh.authorizedKeys.keys = [
+    "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIE0eEEBd//xMxb9O3662lYYnKN2o8Q4BJh0NSbMVoSfIAAAACHNzaDpyb290 root@tsathoggua"
+  ];
   # --- WireGuard-Overlay: analog RackNerd ---------------------------------
-  # Die Heim-Firewall laesst kein eingehendes UDP zu, deshalb initiiert nixda
-  # den Tunnel (Peer-Eintrag in hosts/nixda/default.nix mit unserer oeffentlichen
-  # IPv6 als endpoint). Dieser Host wartet also auf Port 51820 und setzt keinen
-  # eigenen endpoint. Den Public Key nach dem ersten Boot auslesen:
+  # Der direkte Pfad Heimnetz <-> netcup ist auf IP-Ebene unterbrochen
+  # (siehe modules/vpn/netbird-k3s.nix). NetBird liefert den Transport;
+  # nixda setzt als Endpoint die NetBird-Adresse dieses Hosts. Dieser Host
+  # wartet auf Port 51820 (ueber nb-k3s) und setzt keinen eigenen endpoint.
+  # Public Key nach dem ersten Boot auslesen:
   #   sudo cat /etc/wireguard/wg0.key | wg pubkey
   services.nixxen.wireguard = {
     enable = true;
@@ -63,6 +68,8 @@
     # fd42:7::1 = nixda (Hub), fd42:7::4 = racknerd
     address = "fd42:7::5/64";
     endpoint = null;
+    # NetBird-Tunnel hat MTU 1280; wg0 braucht darin 60 Bytes Kopf.
+    mtu = 1220;
     serverPublicKey = "1WNZ3ny64CRPKEoXmoxM9Y2M7d83KzeCPf9HkrHMAyw=";
     # Nur die Cluster- und Heimatnetze gehen durch den Tunnel; alles andere
     # (z. B. cache.nixos.org) verlaesst den Host direkt ueber ens3. Das
@@ -85,6 +92,11 @@
       "node.0x84.ch/general=true"
     ];
   };
+
+  # --- NetBird-Underlay: Transport fuer wg0 zum Heimnetz -------------------
+  # Setup-Key (sops) muss unter /var/lib/secrets/netbird/setup-key liegen,
+  # sonst startet der Login-Dienst nicht.
+  services.nixxen.netbird.enable = true;
 
   # Oeffentlich nur SSH. Kubelet/Cilium-Ports sind nur ueber den Tunnel
   # erreichbar (agent.nix oeffnet zusaetzlich UDP 51820 fuer WireGuard).

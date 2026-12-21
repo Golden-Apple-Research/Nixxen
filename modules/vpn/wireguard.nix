@@ -47,6 +47,15 @@ in
       default = 51820;
     };
 
+    # Läuft wg0 durch einen weiteren Tunnel (NetBird: MTU 1280), muss hier
+    # Platz für den äußeren WireGuard-Header bleiben: 1280 - 60 = 1220.
+    # Direkt auf dem Uplink passt der Kernel-MTU-Wert (1500) automatisch.
+    mtu = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.u16;
+      default = null;
+      description = "MTU für wg0; null = Kernel-Default.";
+    };
+
     # --- server ---
     peers = lib.mkOption {
       type = lib.types.listOf lib.types.attrs;
@@ -84,6 +93,7 @@ in
     networking.wireguard.interfaces.wg0 = {
       inherit (cfg) listenPort;
       ips = [ cfg.address ] ++ cfg.extraAddresses;
+      inherit (cfg) mtu;
 
       # Mit networkd muss der Key als Datei vorliegen (generatePrivateKeyFile
       # geht dort nicht). Erzeugung beim ersten Aktivieren, danach persistent:

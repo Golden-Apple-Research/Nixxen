@@ -14,6 +14,7 @@
     ./ethernet-gateway.nix
     ../../modules/k3s/server.nix
     ../../modules/vpn/wireguard.nix
+    ../../modules/vpn/netbird-k3s.nix
     # NAT64/DNS64: der Cluster ist Single-Stack IPv6, IPv4-only-Ziele
     # (ghcr.io, github.com, Supabase-Pooler) brauchen Übersetzung.
     ../../modules/networking/nat64-dns64.nix
@@ -74,12 +75,20 @@
   systemd.services.jool-nat64-default.restartIfChanged = false;
   systemd.services.k3s.restartIfChanged = false;
 
+  # NetBird-Underlay für den Hub: netcup (und später ggf. weitere Remote-
+  # Nodes) erreichen wg0 nur über den NetBird-Tunnel. Der Setup-Key (sops)
+  # muss unter /var/lib/secrets/netbird/setup-key liegen.
+  services.nixxen.netbird.enable = true;
+
   # WireGuard-Hub für den k3s-Cluster (Client-Peers unten eintragen)
   services.nixxen.wireguard = {
     enable = true;
     role = "server";
     address = "10.142.7.1/24";
     extraAddresses = [ "fd42:7::1/64" ];
+    # Die Remote-Nodes (racknerd, netcup) erreichen wg0 durch den NetBird-
+    # Tunnel (MTU 1280); innerhalb bleibt Platz für den WireGuard-Kopf.
+    mtu = 1220;
     peers = [
       # { publicKey = "…"; allowedIPs = [ "10.42.7.2/32" ]; }  # rpi4-4g
       # { publicKey = "…"; allowedIPs = [ "10.42.7.3/32" ]; }  # rpi4-8g
@@ -102,15 +111,23 @@
           "2a02:21b4:8c69:6305::/64"
         ];
       }
-      # netcup (IPv6-only, kein IPv4-Underlay): Heimnetz hat nativ IPv6, der
-      # Tunnel laeuft also direkt ueber die oeffentliche netcup-Adresse.
+      # netcup (IPv6-only): Der direkte Pfad aus dem Heimnetz ist auf IP-
+      # Ebene unterbrochen (aus RackNerd erreichbar, aus dem Heimnetz 100 %
+      # Loss auf 2a03:4000:2:2ec::/64). wg0 läuft deshalb durch NetBird
+      # (modules/vpn/netbird-k3s.nix). Die Overlay-Adresse plus die von
+      # Cilium zugewiesene Pod-CIDR der Node eintragen (_cidr_ steht erst
+      # nach dem Beitritt fest, z. B. 6306::/64).
+      # Public Key nach dem ersten Boot auslesen:
+      #   sudo cat /etc/wireguard/wg0.key | wg pubkey   # auf netcup
+      # NetBird-Adresse (fd7b:a4f0:71c6:c2f6:…) im NetBird-Panel unter
+      # Peers -> netcup ablesen; IPv6 in eckigen Klammern.
       # Die Overlay-Adresse plus die von Cilium zugewiesene Pod-CIDR der Node
       # eintragen (_cidr_ steht erst nach dem Beitritt fest, z. B. 6306::/64).
       # Public Key nach dem ersten Boot auslesen:
       #   sudo cat /etc/wireguard/wg0.key | wg pubkey   # auf netcup
       # {
       #   publicKey = "…";
-      #   endpoint = "[2a03:4000:2:2ec::10]:51820";
+      #   endpoint = "[<NETBIRD-IPV6-NETCUP>]:51820";
       #   persistentKeepalive = 25;
       #   allowedIPs = [
       #     "fd42:7::5/128"
