@@ -33,8 +33,14 @@ in
     };
 
     managementUrl = lib.mkOption {
-      type = lib.types.str;
-      default = "https://api.netbird.io";
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        Management-URL für Self-Hosting, z. B. "https://netbird.example.com:443".
+        null = NetBird Cloud (api.netbird.io). Der Client erwartet in der
+        Config-Datei kein String, sondern ein url.URL-Objekt; dieses Modul
+        baut es aus Scheme und Host, sobald hier etwas gesetzt ist.
+      '';
     };
   };
 
@@ -51,16 +57,19 @@ in
           setupKeyFile = cfg.setupKeyFile;
         };
         config = {
-          ManagementURL = cfg.managementUrl;
-          AdminURL = "https://app.netbird.io";
-          # netcup ist IPv6-only: STUN (IPv4-only) würde nur Zeit verlieren,
-          # der Peer ist ohnehin nur über das Relay erreichbar. Da alle
-          # k3s-nodes ihre öffentliche Adresse hinter NAT/Relay haben,
-          # schalten wir Hole-Punching für diesen Client ab.
-          # Hinweis: Der Client versucht trotzdem STUN, ignoriert aber
-          # Fehler. Das hier ist also nur Dokumentation.
-          RosenpassEnabled = false;
-        };
+          # NetBird Cloud braucht weder ManagementURL noch AdminURL: der
+          # Client trägt die Defaults selbst ein. Für Self-Hosted entsteht
+          # das url.URL-Objekt aus Scheme/Host -- ein String führt zu
+          # "cannot unmarshal string into Go struct field ManagementURL".
+        }
+        // (lib.optionalAttrs (cfg.managementUrl != null) {
+          ManagementURL = {
+            Scheme = lib.head (lib.splitString "://" cfg.managementUrl);
+            Host = lib.last (lib.splitString "://" cfg.managementUrl);
+          };
+        });
+        # Rosenpass (Post-Quantum) bleibt aus: nur per "netbird up"-Flag
+        # setzbar und fuer den Relay-Transport ohne Mehrwert.
       };
     };
 
