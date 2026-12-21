@@ -102,6 +102,21 @@
           "2a02:21b4:8c69:6305::/64"
         ];
       }
+      # netcup (IPv6-only, kein IPv4-Underlay): Heimnetz hat nativ IPv6, der
+      # Tunnel laeuft also direkt ueber die oeffentliche netcup-Adresse.
+      # Die Overlay-Adresse plus die von Cilium zugewiesene Pod-CIDR der Node
+      # eintragen (_cidr_ steht erst nach dem Beitritt fest, z. B. 6306::/64).
+      # Public Key nach dem ersten Boot auslesen:
+      #   sudo cat /etc/wireguard/wg0.key | wg pubkey   # auf netcup
+      # {
+      #   publicKey = "…";
+      #   endpoint = "[2a03:4000:2:2ec::10]:51820";
+      #   persistentKeepalive = 25;
+      #   allowedIPs = [
+      #     "fd42:7::5/128"
+      #     "2a02:21b4:8c69:6306::/64"
+      #   ];
+      # }
     ];
   };
 

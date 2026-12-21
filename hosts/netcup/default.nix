@@ -1,0 +1,97 @@
+# Produktivsystem fuer den 4-vCPU/8-GiB-netcup-VPS (AMD64, QEMU/KVM, UEFI).
+#
+# Installation: kein Installer, sondern ein fertiges qcow2-Abbild, das in der
+# netcup-SCP unter "Images -> Custom image upload" hochgeladen und auf die
+# Platte der VM importiert wird (siehe flake.nix, packages.netcup-qcow2 und
+# hosts/netcup/README.md). Das partitionierte Abbild (GPT: ESP + ext4-Root)
+# liefert make-disk-image.nix; die Root-Partition wächst beim ersten Boot auf
+# die volle Platte.
+#
+# Die Diagnose-ISO (diagnostics.nix) importiert diese Datei bewusst NICHT.
+{ modulesPath, lib, ... }:
+{
+  imports = [
+    ../common
+    "${modulesPath}/profiles/qemu-guest.nix"
+    ./network.nix
+    ../../modules/k3s/agent.nix
+    ../../modules/vpn/wireguard.nix
+  ];
+
+  networking.hostName = "netcup";
+  services.qemuGuest.enable = true;
+
+  # Firmware: netcup stellt Neuinstallationen auf UEFI-Boot um (OVMF), das
+  # laesst sich in den Servereinstellungen der SCP ein-/abschalten. Hier
+  # systemd-boot statt GRUB: make-disk-image.nix kann den Bootloader direkt
+  # beim Image-Bau in die ESP schreiben, ohne dass die VM je gebootet hat.
+  # Voraussetzung fuer den Import ist also der Boot-Modus UEFI in der SCP.
+  boot.loader.systemd-boot.enable = true;
+  boot.loader.efi.canTouchEfiVariables = true;
+
+  # Labels wie sie make-disk-image.nix anlegt: ESP (vfat) und nixos (ext4).
+  # Kein Disko, kein automatisches Formatieren auf der laufenden VM.
+  fileSystems = {
+    "/" = {
+      device = "/dev/disk/by-label/nixos";
+      fsType = "ext4";
+      # Das Image ist nur so gross wie sein Inhalt (plus Puffer); die
+      # 160-GiB-Platte der VM erschliesst growpart + systemd-growfs beim
+      # ersten Boot.
+      autoResize = true;
+    };
+    "/boot" = {
+      device = "/dev/disk/by-label/ESP";
+      fsType = "vfat";
+      options = [
+        "fmask=0077"
+        "dmask=0077"
+      ];
+    };
+  };
+  boot.growPartition = true;
+
+  # --- WireGuard-Overlay: analog RackNerd ---------------------------------
+  # Die Heim-Firewall laesst kein eingehendes UDP zu, deshalb initiiert nixda
+  # den Tunnel (Peer-Eintrag in hosts/nixda/default.nix mit unserer oeffentlichen
+  # IPv6 als endpoint). Dieser Host wartet also auf Port 51820 und setzt keinen
+  # eigenen endpoint. Den Public Key nach dem ersten Boot auslesen:
+  #   sudo cat /etc/wireguard/wg0.key | wg pubkey
+  services.nixxen.wireguard = {
+    enable = true;
+    role = "client";
+    # fd42:7::1 = nixda (Hub), fd42:7::4 = racknerd
+    address = "fd42:7::5/64";
+    endpoint = null;
+    serverPublicKey = "1WNZ3ny64CRPKEoXmoxM9Y2M7d83KzeCPf9HkrHMAyw=";
+    # Nur die Cluster- und Heimatnetze gehen durch den Tunnel; alles andere
+    # (z. B. cache.nixos.org) verlaesst den Host direkt ueber ens3. Das
+    # Heimat-/56 enthaelt Pod- (6304::/62), Service- (6308::/112),
+    # LoadBalancer-CIDR (6309::/112) und NAT64-Präfix (63ff::/96), ueber das
+    # IPv4-only-Registries aus den Pods erreichbar sind.
+    allowedIPs = [
+      "fd42:7::/64"
+      "2a02:21b4:8c69:6300::/56"
+    ];
+  };
+
+  # --- k3s-Agent: Control Plane ausschliesslich ueber wg0 -----------------
+  services.k3s = {
+    serverAddr = "https://[fd42:7::1]:6443";
+    nodeIP = "fd42:7::5";
+    nodeLabel = [
+      "topology.kubernetes.io/zone=wan"
+      "homelab.0x84.ch/network=wan"
+      "node.0x84.ch/general=true"
+    ];
+  };
+
+  # Oeffentlich nur SSH. Kubelet/Cilium-Ports sind nur ueber den Tunnel
+  # erreichbar (agent.nix oeffnet zusaetzlich UDP 51820 fuer WireGuard).
+  networking.firewall.allowedTCPPorts = lib.mkForce [ 22 ];
+  networking.firewall.interfaces.wg0.allowedTCPPorts = [
+    10250 # Kubelet
+    4240 # Cilium health
+    4244 # Hubble Peer
+  ];
+}

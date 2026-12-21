@@ -78,6 +78,8 @@ hosts/
   common/default.nix       Gemeinsame Basis (SSH, User, Locale, Nix, sops-nix)
   tsathoggua/              Desktop (Hyprland, Home Manager, hardware-config)
   nixda/                   Server (k3s Server, aarch64-Binfmt, USB-Ethernet)
+  racknerd/                Externer k3s-Worker (nixos-infect, WireGuard-Client, IPv4-Underlay)
+  netcup/                  Externer k3s-Worker (per qcow2-Image, WireGuard-Client, IPv6-only)
   rpi4-4g/                 k3s Worker
   rpi4-8g/                 k3s Worker
   xiaomi-begonia/           k3s Worker (pmOS-Mainline-Kernel, boot.img-Boot)
@@ -98,6 +100,10 @@ sudo nixos-rebuild switch --flake .#tsathoggua
 sudo nixos-rebuild switch --flake .#nixda
 sudo nixos-rebuild switch --flake .#rpi4-4g
 sudo nixos-rebuild switch --flake .#rpi4-8g
+
+# netcup: fertiges qcow2-Image fuer den SCP-Image-Import bauen
+# (Details: hosts/netcup/README.md)
+nix build .#netcup-qcow2 --out-link result-netcup-qcow2
 
 # Formatieren
 nix fmt
