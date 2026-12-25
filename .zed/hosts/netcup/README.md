@@ -11,7 +11,7 @@ fertiges qcow2-Abbild, das über die SCP auf die Platte importiert wird.
 
 | Datei | Zweck |
 |---|---|
-| `default.nix` | Produktivkonfiguration (k3s-Agent, WireGuard, NetBird-Underlay, Firewall, Filesysteme) |
+| `default.nix` | Produktivkonfiguration (k3s-Agent, WireGuard, Firewall, Filesysteme) |
 | `network.nix` | Statische IPv6-Konfiguration von `ens3` (ISO und Host) |
 | `diagnostics.nix` | Eigenständige Diagnose-ISO (importiert `default.nix` nicht) |
 | `tools.nix` | Netzwerk-Diagnosesuite, nur in der Diagnose-ISO |
@@ -48,56 +48,28 @@ das deutlich; ohne KVM läuft es, dauert aber deutlich länger.
 
 ## 3. Nach dem ersten Boot
 
-Der Host startet mit statischem IPv6, SSH nur per Key (die Keys/Hashes aus
-`hosts/common`), aber **ohne** K3s-Token, **ohne** NetBird-Setup-Key und mit
-einem frisch erzeugten WireGuard-Key. Der direkte Pfad Heimnetz → netcup ist
-auf IP-Ebene unterbrochen (aus RackNerd erreichbar, aus dem Heimnetz 100 % Loss
-auf `2a03:4000:2:2ec::/64`); wg0 läuft deshalb durch NetBird
-(`modules/vpn/netbird-k3s.nix`, Design A: NetBird = Transport, k3s unverändert).
+Der Host startet mit statischem IPv6, SSH nur per Key und ohne K3s-Token.
+Der direkte Pfad Heimnetz → netcup ist auf IP-Ebene unterbrochen; NetBird ist
+das unabhaengige Mesh-Underlay. Der bereits manuell onboardete Default-Client
+wird beim naechsten Deploy von `modules/vpn/netbird-node.nix` als **derselbe**
+`netbird.service` uebernommen — kein zweiter Daemon und kein neuer State.
 
-Reihenfolge (SSH nur per Sprungbrett, bis das Routing geklärt ist):
+Vor dem Deploy den k3s-nodes-Setup-Key aus dem Secret-Store ablegen:
 
 ```bash
-# 1. Setup-Key (aus dem Secret-Store) auf netcup ablegen -- Login-Dienst startet sonst nicht
 ssh -J racknerd root@2a03:4000:2:2ec::10
-sudo install -d -m 700 /var/lib/secrets/netbird
-sudo sh -c 'umask 077; cat > /var/lib/secrets/netbird/setup-key'   # Key einfügen, Enter, Ctrl-D
-sudo systemctl restart netbird-k3s netbird-k3s-login
-
-# 2. NetBird-Adresse im Panel (Peers -> netcup) ablesen; ist dieselbe wie:
-sudo netbird status -d | grep -E 'NetBird IP|NetBird IPv6'
-# 3. WireGuard-Public-Key ermitteln (der Private Key bleibt auf dem Host)
-sudo cat /etc/wireguard/wg0.key | wg pubkey
+install -d -m 700 /var/lib/secrets/netbird
+umask 077
+$EDITOR /var/lib/secrets/netbird/setup-key
+chmod 600 /var/lib/secrets/netbird/setup-key
+nixos-rebuild switch --flake 'path:.#netcup'
+systemctl status netbird netbird-login --no-pager
+netbird status -d
 ```
 
-Den NetBird-Endpoint und den wg-Public-Key auf **nixda** eintragen
-(`hosts/nixda/default.nix`, Vorlage dort auskommentiert), nixda deployen:
-
-```bash
-# Auf nixda
-sudo nixos-rebuild switch --flake .#nixda
-sudo wg show wg0 latest-handshakes   # netcup-Peer sollte erscheinen
-sudo cat /var/lib/rancher/k3s/server/node-token
-```
-
-Node-Token auf netcup ablegen (nicht ins Git), danach startet der k3s-Agent
-beim nächsten Restart von selbst:
-
-```bash
-# Auf netcup
-sudo install -d -m 700 /var/lib/secrets/k3s
-sudo sh -c 'umask 077; cat > /var/lib/secrets/k3s/token'   # Token einfügen, Enter, Ctrl-D
-sudo systemctl restart k3s
-```
-
-```bash
-# Auf nixda
-sudo k3s kubectl get nodes -o wide   # netcup sollte Ready werden
-```
-
-Bis der Token liegt, startet die k3s-Unit nicht (Restart-Loop im Journal) —
-das ist erwartet und harmlos. Das Gleiche gilt für `netbird-k3s-login` ohne
-Setup-Key.
+Fuer die weitere Migration (NetBird-Adresse eintragen, ULA-Cutover, neues
+Node-Token) gilt `notes/summaries/netbird-k3s-migration.md`. Der alte
+wg0-Abschnitt bleibt bis zum erfolgreichen Phase-2-Cutover aktiv.
 
 ## Netzwerk
 

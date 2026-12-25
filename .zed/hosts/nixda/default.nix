@@ -13,14 +13,20 @@
     ./hardware-configuration.nix
     ./ethernet-gateway.nix
     ../../modules/k3s/server.nix
+    ../../modules/vpn/netbird-node.nix
     ../../modules/vpn/wireguard.nix
-    ../../modules/vpn/netbird-k3s.nix
     # NAT64/DNS64: der Cluster ist Single-Stack IPv6, IPv4-only-Ziele
     # (ghcr.io, github.com, Supabase-Pooler) brauchen Übersetzung.
     ../../modules/networking/nat64-dns64.nix
   ];
 
   networking.hostName = "nixda";
+
+  # Phase 1: Mesh-Onboarding, bisherige k3s-Adressen/CIDRs bleiben aktiv.
+  services.nixxen.netbird.enable = true;
+  # services.nixxen.netbird.address = "…";  # nach dem Peer-Join aus dem Panel
+  # services.nixxen.netbird.controlPlaneAddress = "…";  # NetBird-IPv6 von nixda
+  # services.nixxen.netbird.k3sNode = true; # erst fuer den Phase-2-Cutover
 
   # Der kube-apiserver (OIDC-Flags in modules/k3s/server.nix) muss die Issuer-
   # URL https://auth.intra.0x84.ch für Discovery+JWKS auflösen. Split-by-Design
@@ -75,11 +81,6 @@
   systemd.services.jool-nat64-default.restartIfChanged = false;
   systemd.services.k3s.restartIfChanged = false;
 
-  # NetBird-Underlay für den Hub: netcup (und später ggf. weitere Remote-
-  # Nodes) erreichen wg0 nur über den NetBird-Tunnel. Der Setup-Key (sops)
-  # muss unter /var/lib/secrets/netbird/setup-key liegen.
-  services.nixxen.netbird.enable = true;
-
   # WireGuard-Hub für den k3s-Cluster (Client-Peers unten eintragen)
   services.nixxen.wireguard = {
     enable = true;
@@ -114,20 +115,16 @@
       # netcup (IPv6-only): Der direkte Pfad aus dem Heimnetz ist auf IP-
       # Ebene unterbrochen (aus RackNerd erreichbar, aus dem Heimnetz 100 %
       # Loss auf 2a03:4000:2:2ec::/64). wg0 läuft deshalb durch NetBird
-      # (modules/vpn/netbird-k3s.nix). Die Overlay-Adresse plus die von
-      # Cilium zugewiesene Pod-CIDR der Node eintragen (_cidr_ steht erst
-      # nach dem Beitritt fest, z. B. 6306::/64).
-      # Public Key nach dem ersten Boot auslesen:
-      #   sudo cat /etc/wireguard/wg0.key | wg pubkey   # auf netcup
-      # NetBird-Adresse (fd7b:a4f0:71c6:c2f6:…) im NetBird-Panel unter
-      # Peers -> netcup ablesen; IPv6 in eckigen Klammern.
+      # (manueller netbird-Service auf beiden Hosts).
+      # NetBird-Adresse von netcup (Peers -> netcup, Stand 2026-12-21;
+      # Achtung: neu, wenn der Peer neu beitritt). IPv6 in eckigen Klammern.
       # Die Overlay-Adresse plus die von Cilium zugewiesene Pod-CIDR der Node
       # eintragen (_cidr_ steht erst nach dem Beitritt fest, z. B. 6306::/64).
       # Public Key nach dem ersten Boot auslesen:
       #   sudo cat /etc/wireguard/wg0.key | wg pubkey   # auf netcup
       # {
       #   publicKey = "…";
-      #   endpoint = "[<NETBIRD-IPV6-NETCUP>]:51820";
+      #   endpoint = "[fd7b:a4f0:71c6:c2f6:c156:1ee2:377b:fa2e]:51820";
       #   persistentKeepalive = 25;
       #   allowedIPs = [
       #     "fd42:7::5/128"
@@ -137,15 +134,9 @@
     ];
   };
 
-  # Build-Server: erlaubt transparente Emulation für aarch64-Hosts
-  # (Raspberry Pis, Xiaomi) – echte Cross-Compiles via remote Builder sind
-  # schneller, siehe README.
+
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
-  # Remote-Builder: erlaubt Build-Jobs von anderen Maschinen, z. B.
-  #   nixos-rebuild switch --flake .#xiaomi-begonia \
-  #     --target-host root@begonia --build-host mal-2@nixda
-  # (oder per builders = "ssh://mal-2@nixda aarch64-linux" im nix.conf des Clients)
   nix.settings.trusted-users = [ "mal-2" ];
 
   # GitHub-Zugriff (privates Nixxen-Repo) über die Host-Identität: der
@@ -159,12 +150,5 @@
       IdentitiesOnly yes
   '';
 
-  # Xiaomi ist per USB-Tethering (Ethernet over USB) angeschlossen:
-  # Auf dem Handy "USB-Tethering" aktivieren → Interface usb0.
-  # Standardmäßig holt sich jeder Interface per DHCP eine Adresse.
-  # Für einen stabilen k3s-Betrieb besser statisch, z. B.:
-  # networking.interfaces.usb0.ipv4.addresses = [{
-  #   address = "192.168.42.2";
-  #   prefixLength = 24;
-  # }];
+
 }

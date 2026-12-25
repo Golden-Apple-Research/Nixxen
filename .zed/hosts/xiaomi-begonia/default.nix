@@ -22,10 +22,17 @@
     ../../modules/hardware/xiaomi-begonia/kernel.nix
     ../../modules/hardware/xiaomi-begonia/boot.nix
     ../../modules/k3s/agent.nix
+    ../../modules/vpn/netbird-node.nix
     ../../modules/vpn/wireguard.nix
   ];
 
   networking.hostName = "xiaomi-begonia";
+
+  # Phase 1: Mesh-Onboarding, bisherige k3s-Adressen/CIDRs bleiben aktiv.
+  services.nixxen.netbird.enable = true;
+  # services.nixxen.netbird.address = "…";  # nach dem Peer-Join aus dem Panel
+  # services.nixxen.netbird.controlPlaneAddress = "…";  # NetBird-IPv6 von nixda
+  # services.nixxen.netbird.k3sNode = true; # erst fuer den Phase-2-Cutover
 
   # Overlay-Verbindung zu nixda – handy-tauglich, da der Client raus wählt
   # (NAT auf nixda egal), PersistentKeepalive hält den Tunnel offen

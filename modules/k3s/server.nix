@@ -6,67 +6,70 @@
   ...
 }:
 
+let
+  netbird = config.services.nixxen.netbird;
+  netbirdCutover = netbird.enable && netbird.k3sNode;
+  podCIDR = if netbirdCutover then "fd42:4b33::/56" else "2a02:21b4:8c69:6304::/62";
+  serviceCIDR = if netbirdCutover then "fd42:4b33:ff00::/112" else "2a02:21b4:8c69:6308::/112";
+  clusterDNS = if netbirdCutover then "fd42:4b33:ff00::a" else "2a02:21b4:8c69:6308::a";
+in
 {
   services.k3s = {
     enable = true;
     role = "server";
 
-    extraFlags = lib.concatStringsSep " " [
-      # kubectl als normaler User nutzbar
-      "--write-kubeconfig-mode=0644"
-      # HA-Setup mit eingebettetem etcd, falls später weitere Server dazukommen:
-      "--cluster-init"
+    extraFlags = lib.concatStringsSep " " (
+      [
+        # HA-Setup mit eingebettetem etcd, falls später weitere Server dazukommen:
+        "--cluster-init"
 
-      # --- CNI & Proxy: Cilium übernimmt beides (k3s/PLAN-cilium-ipv6.md) ---
-      "--flannel-backend=none"
-      "--disable-network-policy" # sonst blockiert k3s die NetworkPolicy-CRDs
-      "--disable-kube-proxy" # eBPF kube-proxy-replacement
-      "--disable=traefik" # ersetzt durch Cilium Gateway API
-      "--disable=servicelb" # Cilium LB-IPAM + NetBird
+        # --- CNI & Proxy: Cilium übernimmt beides (k3s/PLAN-cilium-ipv6.md) ---
+        "--flannel-backend=none"
+        "--disable-network-policy" # sonst blockiert k3s die NetworkPolicy-CRDs
+        "--disable-kube-proxy" # eBPF kube-proxy-replacement
+        "--disable=traefik" # ersetzt durch Cilium Gateway API
+        "--disable=servicelb" # Cilium LB-IPAM + NetBird
 
-      # --- Single-Stack IPv6 aus dem ISP-/56 2a02:21b4:8c69:6300::/56 ---
-      "--cluster-cidr=2a02:21b4:8c69:6304::/62" # 4× /64 für Nodes
-      "--service-cidr=2a02:21b4:8c69:6308::/112"
-      "--cluster-dns=2a02:21b4:8c69:6308::a"
-      # Kein --node-cidr-mask-size-ipv6: das ist ein
-      # kube-controller-manager-Flag (k3s kennt es nur via
-      # --kube-controller-manager-arg) und der Default für IPv6 ist /64 —
-      # passt zu cluster-cidr /62 (4× /64 für Nodes).
-      # node-ip steht NICHT hier, sondern als services.k3s.nodeIP unten
-      # (k3s reicht es selbst an das kubelet weiter).
 
-      "--tls-san=nixda.home.arpa"
-      "--tls-san=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
-      "--tls-san=fd42:7::1"
+        "--cluster-cidr=${podCIDR}"
+        "--service-cidr=${serviceCIDR}"
+        "--cluster-dns=${clusterDNS}"
+        # Default node-cidr-mask-size-ipv6=/64 passt zu beiden Pod-CIDRs.
+        # node-ip steht NICHT hier, sondern als services.k3s.nodeIP unten
+        # (k3s reicht es selbst an das kubelet weiter).
 
-      # --- OIDC-Auth am API-Server (Keycloak, Headlamp) ---
-      # Headlamp leitet den User-OIDC-Token als Bearer direkt an den
-      # API-Server weiter; ohne diese Flags gibt der Server 401. Audience
-      # "headlamp" steckt per oidc-audience-mapper im Access-Token (Keycloak
-      # Default aud="account" reicht nicht), Gruppen per
-      # oidc-usermodel-groups-mapper in den `groups`-Claim — RBAC-Binding:
-      # k3s/headlamp/rbac.yaml. Apiserver fetcht Discovery + JWKS von der
-      # Issuer-URL (Mikrotik löst intra.0x84.ch auf); TLS muss zur System-CA
-      # passen (Let's Encrypt via cert-manager), sonst --oidc-ca-file nötig.
-      "--kube-apiserver-arg=oidc-issuer-url=https://auth.intra.0x84.ch/realms/0x84-ch"
-      "--kube-apiserver-arg=oidc-client-id=headlamp"
-      "--kube-apiserver-arg=oidc-username-claim=email"
-      "--kube-apiserver-arg=oidc-groups-claim=groups"
+        "--tls-san=nixda.home.arpa"
+        "--tls-san=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
+        "--tls-san=fd42:7::1"
+      ]
+      ++ lib.optionals netbirdCutover [
+        "--tls-san=${netbird.address}"
+        "--tls-san=nixda.netbird.cloud"
+      ]
+      ++ [
+        # --- OIDC-Auth am API-Server (Keycloak, Headlamp) ---
+        # Headlamp leitet den User-OIDC-Token als Bearer direkt an den
+        # API-Server weiter; ohne diese Flags gibt der Server 401.
+        "--kube-apiserver-arg=oidc-issuer-url=https://auth.intra.0x84.ch/realms/0x84-ch"
+        "--kube-apiserver-arg=oidc-client-id=headlamp"
+        "--kube-apiserver-arg=oidc-username-claim=email"
+        "--kube-apiserver-arg=oidc-groups-claim=groups"
 
-      # --- etcd-Snapshots nach Cloudflare R2 (Backup, kein HA) ---
-      # Funktioniert nur mit embedded etcd (--cluster-init).
-      # Credentials NICHT als Flag (wären in `ps` sichtbar), sondern als
-      # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY via EnvironmentFile unten.
-      "--etcd-s3"
-      "--etcd-s3-bucket=k3s-etcd-backup"
-      # Endpoint ohne Scheme und ohne Bucket-Pfad
-      "--etcd-s3-endpoint=8127ef0cafc58349bdc302743e2cae29.eu.r2.cloudflarestorage.com"
-      "--etcd-s3-region=auto"
-      "--etcd-snapshot-schedule-cron=0 */6 * * *"
-      "--etcd-s3-retention=10"
-      "--etcd-s3-timeout=5m"
+        # --- etcd-Snapshots nach Cloudflare R2 (Backup, kein HA) ---
+        # Funktioniert nur mit embedded etcd (--cluster-init).
+        # Credentials NICHT als Flag (wären in `ps` sichtbar), sondern als
+        # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY via EnvironmentFile unten.
+        "--etcd-s3"
+        "--etcd-s3-bucket=k3s-etcd-backup"
+        # Endpoint ohne Scheme und ohne Bucket-Pfad
+        "--etcd-s3-endpoint=8127ef0cafc58349bdc302743e2cae29.eu.r2.cloudflarestorage.com"
+        "--etcd-s3-region=auto"
+        "--etcd-snapshot-schedule-cron=0 */6 * * *"
+        "--etcd-s3-retention=10"
+        "--etcd-s3-timeout=5m"
 
-    ];
+      ]
+    );
 
     # --- Node-Adresse & Labels deklarativ --------------------------------
     # k3s setzt das kubelet-Flag aus cfg.NodeIP selbst
@@ -79,7 +82,7 @@
     # gepinnt ist (dieser Wert hier ist die IPv6 zu 98:e7:f4:bd:b6:a2).
     # Ändert sich die br0-MAC, zeigt node-ip ins Leere → k3s-Restart-Loop
     # (2026-12-05). Dann hier und in den tls-san-Zeilen nachziehen.
-    nodeIP = "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2";
+    nodeIP = lib.mkIf (!netbirdCutover) "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2";
 
     # Zone = L2-Domäne/Site, nicht Provider-Zone: nixda und rpi4 hängen am
     # selben Mikrotik, racknerd nicht. CoreDNS nutzt die Zone bereits als
@@ -92,23 +95,7 @@
       "homelab.0x84.ch/network=lan"
     ];
 
-    # --- Warum packaged Addons nur per --disable weggehen -----------------
-    # k3s schreibt seine Addon-Manifeste bei JEDEM Serverstart unbedingt nach
-    # /var/lib/rancher/k3s/server/manifests (pkg/deploy/stage.go: os.WriteFile).
-    # services.k3s.manifests legt dort Symlinks in den /nix/store — ein
-    # Manifest mit dem Namen eines packaged Addons ("coredns.yaml") würde
-    # also durch den Symlink in den read-only Store schreiben und den
-    # Serverstart abbrechen. Eigene Varianten brauchen deshalb
-    # "--disable=coredns" + ein Manifest mit ANDEREM Namen.
-    # .skip-Dateien (traefik.yaml.skip) wirken nur zur Laufzeit: k3s staged
-    # die Datei trotzdem, der Watcher ignoriert sie nur. --disable ist beides
-    # (kein Staging + Datei wird aktiv entfernt; servicelb setzt zusätzlich
-    # automatisch Skips["ccm"]).
-    # Die --disable-Flags oben bleiben also Flags — mit Absicht.
 
-    # Node-Token für die Agenten auslesen (auf nixda):
-    #   sudo cat /var/lib/rancher/k3s/server/node-token
-    # TODO: Token per sops-nix auf alle Worker ausrollen (siehe README)
   };
 
   # R2-Credentials für die etcd-Snapshots. Datei root-only auf nixda anlegen
@@ -126,8 +113,7 @@
   # setzen — gleiche Wirkung, aber im Nix-Management. Achtung: die Option ist
   # `nullOr path` und kennt KEIN "-"-Präfix; fehlt die Datei, startet die Unit
   # nicht mehr. Deshalb erst umstellen, wenn das sops-Secret existiert.
-  systemd.services.k3s.serviceConfig.EnvironmentFile =
-    lib.mkDefault "-/root/secrets/k3s-etcd-s3.env";
+  systemd.services.k3s.serviceConfig.EnvironmentFile = lib.mkDefault "-/root/secrets/k3s-etcd-s3.env";
 
   # kubectl etc. (`k3s kubectl ...`) + Cilium-CLI für die Erstinstallation
   # (`cilium install`) und Diagnose (`cilium status`, `cilium connectivity test`)
@@ -208,16 +194,9 @@
       # "read udp ... ->[nixda]:53: i/o timeout", LibreChat-Cold-Start mit
       # "querySrv ESERVFAIL _mongodb._tcp...mongodb.net"), waehrend
       # racknerd ueber die wg0-Trust-Regel weiterhin aufloeste.
-      ip6tables -A nixos-fw -s 2a02:21b4:8c69:6304::/62 -p udp --dport 53 -j nixos-fw-accept
-      ip6tables -A nixos-fw -s 2a02:21b4:8c69:6304::/62 -p tcp --dport 53 -j nixos-fw-accept
+      ip6tables -A nixos-fw -s ${podCIDR} -p udp --dport 53 -j nixos-fw-accept
+      ip6tables -A nixos-fw -s ${podCIDR} -p tcp --dport 53 -j nixos-fw-accept
     '';
-    # Hinweis: diese NixOS-Firewall läuft mit dem iptables-Backend
-    # (iptables-nft). extraInputRules/extraForwardRules gelten NUR für
-    # backend = "nftables" und werden hier still ignoriert — deshalb steuern
-    # wir das über checkReversePath/trustedInterfaces, nicht über extraRules.
-    # 8472/udp (Flannel VXLAN) entfällt: Cilium läuft mit routingMode=native.
-    # Forward ist hier policy accept (Cilium baut CILIUM_FORWARD selbst mit
-    # cilium_host/lxc*-Freigaben); zusätzliche extraForwardRules wären mit
-    # dem iptables-Backend ohnehin wirkungslos, siehe Hinweis oben.
+
   };
 }

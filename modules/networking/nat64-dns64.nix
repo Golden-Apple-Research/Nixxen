@@ -12,6 +12,7 @@
 # unbound läuft auf dem Host und hat selbst IPv4 — es fragt die Authoritativen
 # direkt über v4 und liefert den Pods synthetische AAAA-Records.
 {
+  config,
   lib,
   ...
 }:
@@ -19,9 +20,13 @@
 let
   # Netzplan aus dem ISP-/56 2a02:21b4:8c69:6300::/56
   lanCIDR = "2a02:21b4:8c69:6300::/64";
-  podCIDR = "2a02:21b4:8c69:6304::/62";
+  netbird = config.services.nixxen.netbird;
+  netbirdCutover = netbird.enable && netbird.k3sNode;
+  podCIDR = if netbirdCutover then "fd42:4b33::/56" else "2a02:21b4:8c69:6304::/62";
   nat64Prefix = "2a02:21b4:8c69:63ff::/96";
-  nodeIPv6 = "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2";
+  # Nach dem Cutover hoert unbound auch ausschliesslich fuer den Cluster auf
+  # der NetBird-Adresse; die oeffentliche LAN-Adresse bleibt Host-Infrastruktur.
+  nodeIPv6 = if netbirdCutover then netbird.address else "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2";
   upstreamDNS = "2a02:21b4:8c69:6300::1"; # Mikrotik
 
   # IPv4-Adresse des Hosts, mit der NAT64 die Quelladresse maskiert.

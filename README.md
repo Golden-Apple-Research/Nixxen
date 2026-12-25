@@ -70,6 +70,16 @@ builders = ssh://mal-2@nixda x86_64-linux,aarch64-linux
    `hardware.xiaomiBegonia.flashBoot = true;` setzen – danach wird die
    boot.img bei jedem Kernel-/initrd-Update automatisch geflasht
 
+## k3s-NetBird-Migration
+
+`modules/vpn/netbird-node.nix` aktiviert auf allen Cluster-Nodes genau einen
+NetBird-Default-Daemon als Underlay. `services.nixxen.netbird.k3sNode` ist der
+explizite, vorbereitete Cutover auf NetBird-Node-IPs und ULA-Pod-/Service-CIDRs
+(`fd42:4b33::/48`) und standardmaessig aus.
+
+Onboarding, Adressplan und kontrollierter Cluster-Neuaufbau:
+`../notes/summaries/netbird-k3s-migration.md`.
+
 ## Struktur
 
 ```

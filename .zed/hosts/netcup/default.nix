@@ -15,11 +15,18 @@
     "${modulesPath}/profiles/qemu-guest.nix"
     ./network.nix
     ../../modules/k3s/agent.nix
+    ../../modules/vpn/netbird-node.nix
     ../../modules/vpn/wireguard.nix
-    ../../modules/vpn/netbird-k3s.nix
   ];
 
   networking.hostName = "netcup";
+
+  # Phase 1: Mesh-Onboarding, bisherige k3s-Adressen/CIDRs bleiben aktiv.
+  services.nixxen.netbird.enable = true;
+  # Stabile Adresse des bestehenden Default-Client-State (/var/lib/netbird).
+  services.nixxen.netbird.address = "fd7b:a4f0:71c6:c2f6:c156:1ee2:377b:fa2e";
+  # services.nixxen.netbird.controlPlaneAddress = "…";  # NetBird-IPv6 von nixda
+  # services.nixxen.netbird.k3sNode = true; # erst fuer den Phase-2-Cutover
   services.qemuGuest.enable = true;
 
   # Firmware: netcup stellt Neuinstallationen auf UEFI-Boot um (OVMF), das
@@ -56,8 +63,12 @@
     "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIE0eEEBd//xMxb9O3662lYYnKN2o8Q4BJh0NSbMVoSfIAAAACHNzaDpyb290 root@tsathoggua"
   ];
   # --- WireGuard-Overlay: analog RackNerd ---------------------------------
-  # Der direkte Pfad Heimnetz <-> netcup ist auf IP-Ebene unterbrochen
-  # (siehe modules/vpn/netbird-k3s.nix). NetBird liefert den Transport;
+  # Der direkte Pfad Heimnetz <-> netcup ist auf IP-Ebene unterbrochen.
+  # NetBird liefert den Transport: Der Host laeuft mit dem normalen NetBird-
+  # Daemon (einmalig manuell per 'netbird up --setup-key ...' onboardet;
+  # der Client installiert dabei seinen eigenen systemd-Service). Der
+  # netbird-operator im Cluster managt Routing/Agent Network ueber eigene
+  # Pod-Clients -- der Node-Daemon ist nur fuer wg0 zustaendig.
   # nixda setzt als Endpoint die NetBird-Adresse dieses Hosts. Dieser Host
   # wartet auf Port 51820 (ueber nb-k3s) und setzt keinen eigenen endpoint.
   # Public Key nach dem ersten Boot auslesen:
@@ -92,11 +103,6 @@
       "node.0x84.ch/general=true"
     ];
   };
-
-  # --- NetBird-Underlay: Transport fuer wg0 zum Heimnetz -------------------
-  # Setup-Key (sops) muss unter /var/lib/secrets/netbird/setup-key liegen,
-  # sonst startet der Login-Dienst nicht.
-  services.nixxen.netbird.enable = true;
 
   # Oeffentlich nur SSH. Kubelet/Cilium-Ports sind nur ueber den Tunnel
   # erreichbar (agent.nix oeffnet zusaetzlich UDP 51820 fuer WireGuard).
