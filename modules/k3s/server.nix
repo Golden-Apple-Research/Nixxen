@@ -30,7 +30,6 @@ in
         "--disable=traefik" # ersetzt durch Cilium Gateway API
         "--disable=servicelb" # Cilium LB-IPAM + NetBird
 
-
         "--cluster-cidr=${podCIDR}"
         "--service-cidr=${serviceCIDR}"
         "--cluster-dns=${clusterDNS}"
@@ -42,7 +41,10 @@ in
         "--tls-san=2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2"
         "--tls-san=fd42:7::1"
       ]
-      ++ lib.optionals netbirdCutover [
+      # NetBird-SAN sobald netbird.address bekannt ist — auch vor dem
+      # k3sNode-CIDR-Cutover, damit Agents die API bereits direkt ueber
+      # wt0 (NetBird-IPv6 statt wg0) erreichen koennen.
+      ++ lib.optionals (netbird.enable && netbird.address != null) [
         "--tls-san=${netbird.address}"
         "--tls-san=nixda.netbird.cloud"
       ]
@@ -94,7 +96,6 @@ in
       "topology.kubernetes.io/zone=lan"
       "homelab.0x84.ch/network=lan"
     ];
-
 
   };
 

@@ -24,7 +24,10 @@
 
   # Phase 1: Mesh-Onboarding, bisherige k3s-Adressen/CIDRs bleiben aktiv.
   services.nixxen.netbird.enable = true;
-  # services.nixxen.netbird.address = "…";  # nach dem Peer-Join aus dem Panel
+  # NetBird-IPv6 von nixda (Peer nixda im Mesh, login_expiration_enabled=false).
+  # Ergaenzt in modules/k3s/server.nix den --tls-san fuer die k3s-API ueber wt0
+  # und ist gleichzeitig controlPlaneAddress auf Agents wie netcup.
+  services.nixxen.netbird.address = "fd7b:a4f0:71c6:c2f6:fc17:3362:3603:a2a6";
   # services.nixxen.netbird.controlPlaneAddress = "…";  # NetBird-IPv6 von nixda
   # services.nixxen.netbird.k3sNode = true; # erst fuer den Phase-2-Cutover
 
@@ -112,28 +115,10 @@
           "2a02:21b4:8c69:6305::/64"
         ];
       }
-      # netcup (IPv6-only): Der direkte Pfad aus dem Heimnetz ist auf IP-
-      # Ebene unterbrochen (aus RackNerd erreichbar, aus dem Heimnetz 100 %
-      # Loss auf 2a03:4000:2:2ec::/64). wg0 läuft deshalb durch NetBird
-      # (manueller netbird-Service auf beiden Hosts).
-      # NetBird-Adresse von netcup (Peers -> netcup, Stand 2026-12-21;
-      # Achtung: neu, wenn der Peer neu beitritt). IPv6 in eckigen Klammern.
-      # Die Overlay-Adresse plus die von Cilium zugewiesene Pod-CIDR der Node
-      # eintragen (_cidr_ steht erst nach dem Beitritt fest, z. B. 6306::/64).
-      # Public Key nach dem ersten Boot auslesen:
-      #   sudo cat /etc/wireguard/wg0.key | wg pubkey   # auf netcup
-      # {
-      #   publicKey = "…";
-      #   endpoint = "[fd7b:a4f0:71c6:c2f6:c156:1ee2:377b:fa2e]:51820";
-      #   persistentKeepalive = 25;
-      #   allowedIPs = [
-      #     "fd42:7::5/128"
-      #     "2a02:21b4:8c69:6306::/64"
-      #   ];
-      # }
+      # netcup: kein wg0-Peer mehr — k3s auf netcup laeuft direkt ueber
+      # NetBird (wt0, NetBird-IPv6). wg0 hier bleibt nur fuer racknerd u. a.
     ];
   };
-
 
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
@@ -149,6 +134,5 @@
       IdentityFile /etc/ssh/ssh_host_ed25519_key
       IdentitiesOnly yes
   '';
-
 
 }

@@ -89,7 +89,7 @@ hosts/
   tsathoggua/              Desktop (Hyprland, Home Manager, hardware-config)
   nixda/                   Server (k3s Server, aarch64-Binfmt, USB-Ethernet)
   racknerd/                Externer k3s-Worker (nixos-infect, WireGuard-Client, IPv4-Underlay)
-  netcup/                  Externer k3s-Worker (per qcow2-Image, WireGuard-Client, IPv6-only)
+  netcup/                  Externer k3s-Worker (per qcow2-Image, k3s ueber NetBird, IPv6-only)
   rpi4-4g/                 k3s Worker
   rpi4-8g/                 k3s Worker
   xiaomi-begonia/           k3s Worker (pmOS-Mainline-Kernel, boot.img-Boot)
@@ -144,8 +144,10 @@ Build-Fallen (binfmt/qemu, `allowSubstitutes = false` der Kernelmodule):
    ```bash
    sudo cat /var/lib/rancher/k3s/server/node-token
    ```
-3. Token auf jedem Worker unter `/var/lib/secrets/k3s/token` ablegen
-   (siehe TODO in `modules/k3s/agent.nix` – Ziel: Ausrollung per sops-nix).
+3. Token auf jedem Worker unter `/var/lib/secrets/k3s/token` ablegen —
+   oder per sops-nix: `services.nixxen.sopsK3sToken.enable = true` setzen und
+   den Host-Key-Age-Recipient in `.sops.yaml` aufnehmen (`sops updatekeys
+   secrets/k3s.yaml`). Aktuell aktiv auf `netcup` (Details dort im README).
 4. Worker deployen und prüfen:
    ```bash
    sudo k3s kubectl get nodes   # auf nixda
@@ -159,7 +161,9 @@ Build-Fallen (binfmt/qemu, `allowSubstitutes = false` der Kernelmodule):
       (SSH-Login ist nur per Key erlaubt!)
 - [ ] `initialPassword` ersetzen (besser: `hashedPasswordFile` via sops-nix)
 - [ ] Feste IP/DNS für `nixda` – k3s `serverAddr` in `modules/k3s/agent.nix`
-- [ ] k3s-Token per sops-nix ausrollen (`.sops.yaml` anlegen)
+- [ ] k3s-Token per sops-nix ausrollen (`.sops.yaml` + `secrets/k3s.yaml` stehen,
+      Opt-in `services.nixxen.sopsK3sToken.enable` ist auf `netcup` aktiv; auf
+      den uebrigen Agents noch einschalten)
 - [ ] Xiaomi: Kernel-Hash in kernel-pkg.nix eintragen (erster Build zeigt ihn)
 - [ ] Xiaomi: empty.dtbo vom pmOS kopieren, `recoveryDtbo` setzen
 - [ ] Xiaomi: userdata partitionieren (disko), `fileSystems."/"` setzen,
