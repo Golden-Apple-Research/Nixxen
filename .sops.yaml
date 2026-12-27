@@ -1,0 +1,23 @@
+# SOPS-Konfiguration fuer Nixxen.
+#
+# Entschluesseln auf den Hosts:
+# sops-nix nutzt unter NixOS standardmaessig sops.age.sshKeyPaths (die
+# ed25519-Host-Keys unter /etc/ssh) und wandelt sie intern per ssh-to-age um.
+# Die `age:`-Empfaenger hier sind deshalb die mit `ssh-to-age` konvertierten
+# Public Keys der jeweiligen SSH-Keys (keine separaten Age-Dateien auf den Hosts).
+#
+# Neuen Host aufnehmen:
+#   1. Age-Public-Key des Hosts ermitteln:
+#      ssh root@<host> 'cat /etc/ssh/ssh_host_ed25519_key.pub' | ssh-to-age
+#   2. Key unten in `age:` ergaenzen.
+#   3. Neu verschluesseln (mit eigenem Age-Key):
+#      sops updatekeys secrets/k3s.yaml
+creation_rules:
+  - path_regex: secrets/.*\.yaml$
+    age: >-
+      age1t9t3gsqz9wahhj99vnmxrepfvyw738n4s9t0dnt6l0wsh8x2laqq3a0m54,
+      age15tqgqcnuu847scnh6shzved7t06t6a60jdmc2g5uyjs3r3gvjcuqjfwjgr
+    # age1t9t3... = Admin-Schluessel (aus ~/.ssh/id_ed25519.pub via ssh-to-age)
+    # age15tqg... = Host-Schluessel netcup (aus dessen SSH-Host-Key)
+    # Weitere Agents (racknerd, rpi4-4g, rpi4-8g, xiaomi-begonia) hier bei
+    # Umstellung auf services.nixxen.sopsK3sToken ergaenzen.
