@@ -15,9 +15,9 @@
 creation_rules:
   - path_regex: secrets/.*\.yaml$
     age: >-
-      age1t9t3gsqz9wahhj99vnmxrepfvyw738n4s9t0dnt6l0wsh8x2laqq3a0m54,
+      age1jwcfqeu43fnd07p7jk6sp5dkd4pddr0pjd3gnkzyn3n08qnqddjq78ry3j,
       age15tqgqcnuu847scnh6shzved7t06t6a60jdmc2g5uyjs3r3gvjcuqjfwjgr
-    # age1t9t3... = Admin-Schluessel (aus ~/.ssh/id_ed25519.pub via ssh-to-age)
+    # age1jwcf... = Admin-Schluessel (Public Key aus ~/.config/sops/age/keys.txt)
     # age15tqg... = Host-Schluessel netcup (aus dessen SSH-Host-Key)
     # Weitere Agents (racknerd, rpi4-4g, rpi4-8g, xiaomi-begonia) hier bei
     # Umstellung auf services.nixxen.sopsK3sToken ergaenzen.
