@@ -1,7 +1,5 @@
 # Produktivsystem fuer den 4-vCPU/8-GiB-netcup-VPS (AMD64, QEMU/KVM, UEFI).
 #
-# Installation per qcow2-Abbild ueber den netcup-SCP-Image-Import (siehe
-# flake.nix, packages.netcup-qcow2 und hosts/netcup/README.md).
 #
 # Netz-Architektur: kein wg0 mehr — k3s kommuniziert direkt ueber das
 # NetBird-Mesh (wt0). Pod- und Service-CIDRs bleiben vorerst unveraendert
