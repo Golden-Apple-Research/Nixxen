@@ -85,24 +85,28 @@ in
   networking.firewall.allowedTCPPorts = lib.mkForce [ 22 ];
   networking.firewall.allowedUDPPorts = lib.mkForce [ config.services.netbird.clients.default.port ];
 
-  # Statische Pod-CIDR-/API-Routen ueber wt0: Ciliums autoDirectNodeRoutes kann
-  # diese Next-Hops auf netcup nicht selbst installieren (Cilium versucht die
-  # LAN-/wg0-Adressen anderer Nodes statt deren NetBird-IPv6 auf wt0). Deren
-  # eigene /64-Netzwerke werden von den jeweiligen Peers selbst geroutet.
-  networking.interfaces.wt0.ipv6.routes = [
-    {
-      # rpi4-4g Pod-CIDR (2a02:21b4:8c69:6306::/64), Router = Peer rpi4-4g
-      address = "2a02:21b4:8c69:6306::";
-      prefixLength = 64;
-      via = "fd7b:a4f0:71c6:c2f6:6338:8976:2d1a:ab8c";
-    }
-    {
-      # nixda k8s-API-Host-IP (/128), Router = Peer nixda
-      address = "2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2";
-      prefixLength = 128;
-      via = "fd7b:a4f0:71c6:c2f6:fc17:3362:3603:a2a6";
-    }
-  ];
+  # WICHTIG: Kein networking.interfaces.wt0 auf diesem Host! Bei useNetworkd = true
+  # erzeugt NixOS daraus eine 40-wt0.network-Datei, mit der systemd-networkd wt0
+  # uebernimmt und beim Reload NetBirds eigene Adressen/Routing-Regeln/Tabellen
+  # wegflusht (Beobachtung 2026-12-29: NetBird-IPs und Tabelle 7120 weg, node-exporter
+  # Probe-Timeouts). Statische Routen daher direkt per `ip route replace` setzen:
+  # - rpi4-4g Pod-CIDR 6306::/64 via rpi4 NetBird-IP (Cilium legt diese Direkt-Route auf
+  #   netcup nicht selbst an)
+  # - nixda k8s-API-Host-IP b6a2/128 via nixda NetBird-IP
+  systemd.services.k3s-netbird-wt0-routes = {
+    description = "Statische k3s-Pod-/API-Routen ueber NetBird wt0";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "netbird.service" ];
+    path = [ pkgs.iproute2 ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    script = ''
+      ip -6 route replace 2a02:21b4:8c69:6306::/64 via fd7b:a4f0:71c6:c2f6:6338:8976:2d1a:ab8c dev wt0 onlink
+      ip -6 route replace 2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2/128 via fd7b:a4f0:71c6:c2f6:fc17:3362:3603:a2a6 dev wt0 onlink
+    '';
+  };
 
   # NetBird laesst Verbindungen zu Host-Sockets (b6a2:6443, k8s-API-Endpoint) auf wt0
   # nur von Peer-NetBird-IPs zu, nicht von Pod-IPs (6307::...). Deshalb maskieren wir
