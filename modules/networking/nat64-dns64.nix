@@ -14,6 +14,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 
@@ -123,6 +124,36 @@ in
       Restart = "on-failure";
       RestartSec = "10s";
     };
+  };
+
+  # Kollision Cilium skb->mark <-> Jool Pool4 "Mark-Trees" (Beobachtung 2026-12-29):
+  # Jools Netfilter-Modul interpretiert skb->mark als Pool4-Mark-Domain (Suche nach
+  # pool4 mit gleichem Mark). Unser Pool4 hat Mark 0. Lokale Pods auf nixda tragen
+  # durch Cilium einen Nicht-Null-Mark (z. B. 0x0c320f00); Jool fand keine Domain
+  # dazu und verwarf die Pakete mit "There is no mask domain mapped to mark ..."
+  # (JSTAT_MASK_DOMAIN_NOT_FOUND) -> Timeout auf 63ff::/96 (Flux ghcr.io-OCI-Pulls,
+  # JuiceFS S3, Prometheus-TSDB). Pakete ueber wg0 haben Mark 0 und liefen immer.
+  # Vor Jool (Hook laeuft zwischen dstnat -100 und filter 0) setzen wir deshalb
+  # ausschliesslich fuer NAT64-Ziele den Mark auf 0. Eigene, isolierte nftables-Tabelle.
+  systemd.services.jool-nat64-mark-reset = {
+    description = "Set skb mark 0 vor Jool NAT64 fuer pool6-Ziele (Cilium-Mark-Kollision)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "jool-nat64-default.service" ];
+    requires = [ "jool-nat64-default.service" ];
+    path = [ pkgs.nftables ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStop = "${pkgs.nftables}/bin/nft delete table ip6 jool_nat64_mark";
+    };
+    script = ''
+      nft delete table ip6 jool_nat64_mark 2>/dev/null || true
+      nft add table ip6 jool_nat64_mark
+      nft 'add chain ip6 jool_nat64_mark pre { type filter hook prerouting priority -80; policy accept; }'
+      nft 'add chain ip6 jool_nat64_mark out { type filter hook output priority -80; policy accept; }'
+      nft add rule ip6 jool_nat64_mark pre ip6 daddr ${nat64Prefix} meta mark set 0
+      nft add rule ip6 jool_nat64_mark out ip6 daddr ${nat64Prefix} meta mark set 0
+    '';
   };
 
   # Empfehlung aus der Jool-Doku: ephemeral-Range des Hosts verkleinern,
