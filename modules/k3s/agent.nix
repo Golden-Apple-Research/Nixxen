@@ -72,6 +72,14 @@ in
           ip6tables -A nixos-fw -i lxc+ -p tcp --dport 53 -j nixos-fw-accept
         '';
 
+        # Kubelet-API (10250) fuer lokale Pods freigeben, auch wenn ein Host
+        # allowedTCPPorts per mkForce einschraenkt (netcup: [ 22 ]). Pods
+        # greifen z. B. ueber die eigene Node-IP auf kubelet :10250 zu.
+        # Wirkt nur auf Pod-veths (lxc*), nicht auf oeffentliche Interfaces.
+        extraInputRules = ''
+          iifname "lxc*" tcp dport 10250 accept
+        '';
+
         extraForwardRules = ''
           iifname "lxc*" accept
           oifname "lxc*" accept
