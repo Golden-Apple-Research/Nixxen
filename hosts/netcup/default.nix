@@ -105,7 +105,9 @@ in
       # Alte SNAT-Tabellen und statische Pod-CIDR-Route aus dem native-routing-Betrieb aufraeumen
       nft delete table ip6 k3s_netbird_pod_snat 2>/dev/null || true
       nft delete table ip6 k3s_netbird_api_snat 2>/dev/null || true
-      ip -6 route del 2a02:21b4:8c69:6306::/64 dev wt0 2>/dev/null || true
+      for cidr in 2a02:21b4:8c69:6304::/64 2a02:21b4:8c69:6305::/64 2a02:21b4:8c69:6306::/64; do
+        ip -6 route del "$cidr" dev wt0 2>/dev/null || true
+      done
       ip -6 route replace 2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2/128 via fd7b:a4f0:71c6:c2f6:fc17:3362:3603:a2a6 dev wt0 onlink
     '';
   };

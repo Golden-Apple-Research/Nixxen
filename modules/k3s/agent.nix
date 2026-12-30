@@ -91,5 +91,30 @@ in
       };
       services.k3s.tokenFile = config.sops.secrets.k3s-token.path;
     })
+
+    # Mit Cilium VXLAN (routingMode: tunnel) laufen Pod-zu-Pod-Pakete zwischen
+    # NetBird-Peers in VXLAN ueber wt0 (Aussen-IP = NetBird-IPv6, von NetBird ACLs
+    # akzeptiert). Pod-zu-Host-Socket-Pakete (z. B. kube-apiserver Backend
+    # fd7b:...:6443) werden von Cilium aber nicht getunnelt, sondern roh ueber die
+    # Host-Routingtabelle auf wt0 geleitet — dort verwirft NetBird die Pod-Quell-IP.
+    # Deshalb nur diesen unverkapselten Restverkehr auf die NetBird-IP maskieren.
+    (lib.mkIf (netbird.enable && lib.hasPrefix "fd7b:" (toString (config.services.k3s.nodeIP or ""))) {
+      systemd.services.k3s-wt0-pod-snat = {
+        description = "SNAT nicht-gekapselter Pod-Verkehr auf wt0 zu Host-Sockets";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "netbird.service" ];
+        path = [ pkgs.nftables pkgs.iproute2 ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = ''
+          nft delete table ip6 k3s_wt0_pod_snat 2>/dev/null || true
+          nft add table ip6 k3s_wt0_pod_snat
+          nft "add chain ip6 k3s_wt0_pod_snat postrouting { type nat hook postrouting priority srcnat; policy accept; }"
+          nft add rule ip6 k3s_wt0_pod_snat postrouting oifname "wt0" ip6 saddr 2a02:21b4:8c69:6304::/62 masquerade
+        '';
+      };
+    })
   ];
 }
