@@ -108,25 +108,30 @@ in
     '';
   };
 
-  # NetBird laesst Verbindungen zu Host-Sockets (b6a2:6443, k8s-API-Endpoint) auf wt0
-  # nur von Peer-NetBird-IPs zu, nicht von Pod-IPs (6307::...). Deshalb maskieren wir
-  # ausschliesslich diesen einen Flow auf netcups eigene NetBird-IPv6. Pod-zu-Pod-
-  # Verkehr innerhalb 6304::/62 bleibt voellig unangetastet (kein Masquerade).
-  systemd.services.k3s-netbird-api-snat = {
-    description = "SNAT netcup-Pods -> k8s API auf nixda ueber NetBird-Peer-IP";
+  # NetBird auf wt0 laesst Pakete nur mit Peer-NetBird-IP als Quelle zu, nicht mit
+  # Pod-IPs (6307::...). Deshalb alle Pod-Pakete, die netcup ueber wt0 verlassen, auf
+  # netcups NetBird-IPv6 maskieren (umfasst auch den bisherigen Einzelfall API :6443).
+  # Rueckverkehr geht zur NetBird-IP und wird per Conntrack wieder auf die Pod-IP
+  # uebersetzt. Ziel-CiliumNetworkPolicies muessen diese Quell-IP erlauben
+  # (im k3s-Repo via fromEntities remote-node im Namespace juicefs, weil Cilium
+  # die NetBird-IP des Remote-Nodes als remote-node-Identitaet einstuft).
+  systemd.services.k3s-netbird-pod-snat = {
+    description = "SNAT netcup-Pods -> Cluster ueber NetBird-Peer-IP (wt0)";
     wantedBy = [ "multi-user.target" ];
     after = [ "netbird.service" ];
     path = [ pkgs.nftables ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStop = "${pkgs.nftables}/bin/nft delete table ip6 k3s_netbird_api_snat";
+      ExecStop = "${pkgs.nftables}/bin/nft delete table ip6 k3s_netbird_pod_snat";
     };
     script = ''
+      # Alte Einzelflow-Tabelle (nur API :6443) beim Wechsel entfernen
       nft delete table ip6 k3s_netbird_api_snat 2>/dev/null || true
-      nft add table ip6 k3s_netbird_api_snat
-      nft 'add chain ip6 k3s_netbird_api_snat post { type nat hook postrouting priority srcnat; policy accept; }'
-      nft add rule ip6 k3s_netbird_api_snat post ip6 saddr 2a02:21b4:8c69:6307::/64 ip6 daddr 2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2 tcp dport 6443 snat to fd7b:a4f0:71c6:c2f6:c156:1ee2:377b:fa2e
+      nft delete table ip6 k3s_netbird_pod_snat 2>/dev/null || true
+      nft add table ip6 k3s_netbird_pod_snat
+      nft 'add chain ip6 k3s_netbird_pod_snat post { type nat hook postrouting priority srcnat; policy accept; }'
+      nft add rule ip6 k3s_netbird_pod_snat post oifname "wt0" ip6 saddr 2a02:21b4:8c69:6307::/64 snat to ${netbird.address}
     '';
   };
 }
