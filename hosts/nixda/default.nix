@@ -28,6 +28,9 @@
   # Ergaenzt in modules/k3s/server.nix den --tls-san fuer die k3s-API ueber wt0
   # und ist gleichzeitig controlPlaneAddress auf Agents wie netcup.
   services.nixxen.netbird.address = "fd7b:a4f0:71c6:c2f6:fc17:3362:3603:a2a6";
+  # Node-IP = NetBird-IPv6 fuer Cilium VXLAN (Aussen-IP der VXLAN-Pakete), ohne
+  # k3sNode-CIDR-Cutover: Pod-/Service-CIDRs bleiben unveraendert.
+  services.k3s.nodeIP = lib.mkForce "fd7b:a4f0:71c6:c2f6:fc17:3362:3603:a2a6";
   # services.nixxen.netbird.controlPlaneAddress = "…";  # NetBird-IPv6 von nixda
   # services.nixxen.netbird.k3sNode = true; # erst fuer den Phase-2-Cutover
 

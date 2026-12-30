@@ -23,11 +23,11 @@
 
   # Phase 1: Mesh-Onboarding, bisherige k3s-Adressen/CIDRs bleiben aktiv.
   services.nixxen.netbird.enable = true;
-  # services.nixxen.netbird.address = "…";  # nach dem Peer-Join aus dem Panel
-  # services.nixxen.netbird.controlPlaneAddress = "…";  # NetBird-IPv6 von nixda
-  # services.nixxen.netbird.k3sNode = true; # erst fuer den Phase-2-Cutover
+  services.nixxen.netbird.address = "fd7b:a4f0:71c6:c2f6:6338:8976:2d1a:ab8c";
+  # services.nixxen.netbird.k3sNode = true; # NICHT aktivieren (wuerde Pod/Service-CIDRs aendern)
 
-  services.k3s.nodeIP = "2a02:21b4:8c69:6300:dea6:32ff:fe2e:3901";
+  # NetBird-IPv6 als Node-IP (VXLAN-Aussen-IP), Pod-CIDR bleibt unveraendert.
+  services.k3s.nodeIP = "fd7b:a4f0:71c6:c2f6:6338:8976:2d1a:ab8c";
 
   image.baseName = "nixos-rpi4-4g";
 

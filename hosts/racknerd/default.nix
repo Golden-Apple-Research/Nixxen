@@ -67,22 +67,6 @@
         }
       ];
     };
-
-    mikrotik = {
-      ips = [ "2a11:6c7:1202:ac01::1/64" ];
-      listenPort = 51821;
-      privateKeyFile = "/etc/wireguard/mikrotik.key";
-      peers = [
-        {
-          publicKey = "7wNMCkzJ+yi0Aho96MCfkRqwnSU1euX+lRpxsTlvHlk=";
-          allowedIPs = [
-            "2a11:6c7:1202:ac01::2/128"
-            "2a11:6c7:1202:ac00::/56"
-          ];
-          persistentKeepalive = 30;
-        }
-      ];
-    };
   };
 
   services.nixxen.wireguard = {
@@ -118,7 +102,7 @@
   services.k3s = {
     serverAddr = lib.mkForce "https://[fd42:7::1]:6443";
 
-    nodeIP = lib.mkForce "fd42:7::4";
+    nodeIP = lib.mkForce "fd7b:a4f0:71c6:c2f6:ea52:4600:6877:645d";
     nodeLabel = lib.mkForce [
       "topology.kubernetes.io/zone=wan"
       "homelab.0x84.ch/network=wan"
@@ -133,11 +117,6 @@
   networking.firewall.allowedTCPPorts = lib.mkForce [ 22 ];
   networking.firewall.interfaces = {
     wg0.allowedTCPPorts = [
-      10250
-      4240
-      4244
-    ];
-    mikrotik.allowedTCPPorts = [
       10250
       4240
       4244

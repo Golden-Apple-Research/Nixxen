@@ -88,50 +88,25 @@ in
   # WICHTIG: Kein networking.interfaces.wt0 auf diesem Host! Bei useNetworkd = true
   # erzeugt NixOS daraus eine 40-wt0.network-Datei, mit der systemd-networkd wt0
   # uebernimmt und beim Reload NetBirds eigene Adressen/Routing-Regeln/Tabellen
-  # wegflusht (Beobachtung 2026-12-29: NetBird-IPs und Tabelle 7120 weg, node-exporter
-  # Probe-Timeouts). Statische Routen daher direkt per `ip route replace` setzen:
-  # - rpi4-4g Pod-CIDR 6306::/64 via rpi4 NetBird-IP (Cilium legt diese Direkt-Route auf
-  #   netcup nicht selbst an)
-  # - nixda k8s-API-Host-IP b6a2/128 via nixda NetBird-IP
+  # wegflusht. Statische Host-Route fuer die k8s-API (k8sServiceHost b6a2/128) direkt
+  # per `ip route replace` setzen. Pod-CIDR-Routen entfallen mit Cilium VXLAN
+  # (routingMode: tunnel): Cilium kapselt Pod-Verkehr in VXLAN mit Quelle/Ziel =
+  # Node-IP (= NetBird-IPv6) auf wt0, daher ist auch kein Pod-SNAT mehr noetig.
   systemd.services.k3s-netbird-wt0-routes = {
-    description = "Statische k3s-Pod-/API-Routen ueber NetBird wt0";
+    description = "Statische k8s-API-Host-Route ueber NetBird wt0";
     wantedBy = [ "multi-user.target" ];
     after = [ "netbird.service" ];
-    path = [ pkgs.iproute2 ];
+    path = [ pkgs.iproute2 pkgs.nftables ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
     };
     script = ''
-      ip -6 route replace 2a02:21b4:8c69:6306::/64 via fd7b:a4f0:71c6:c2f6:6338:8976:2d1a:ab8c dev wt0 onlink
-      ip -6 route replace 2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2/128 via fd7b:a4f0:71c6:c2f6:fc17:3362:3603:a2a6 dev wt0 onlink
-    '';
-  };
-
-  # NetBird auf wt0 laesst Pakete nur mit Peer-NetBird-IP als Quelle zu, nicht mit
-  # Pod-IPs (6307::...). Deshalb alle Pod-Pakete, die netcup ueber wt0 verlassen, auf
-  # netcups NetBird-IPv6 maskieren (umfasst auch den bisherigen Einzelfall API :6443).
-  # Rueckverkehr geht zur NetBird-IP und wird per Conntrack wieder auf die Pod-IP
-  # uebersetzt. Ziel-CiliumNetworkPolicies muessen diese Quell-IP erlauben
-  # (im k3s-Repo via fromEntities remote-node im Namespace juicefs, weil Cilium
-  # die NetBird-IP des Remote-Nodes als remote-node-Identitaet einstuft).
-  systemd.services.k3s-netbird-pod-snat = {
-    description = "SNAT netcup-Pods -> Cluster ueber NetBird-Peer-IP (wt0)";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "netbird.service" ];
-    path = [ pkgs.nftables ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStop = "${pkgs.nftables}/bin/nft delete table ip6 k3s_netbird_pod_snat";
-    };
-    script = ''
-      # Alte Einzelflow-Tabelle (nur API :6443) beim Wechsel entfernen
-      nft delete table ip6 k3s_netbird_api_snat 2>/dev/null || true
+      # Alte SNAT-Tabellen und statische Pod-CIDR-Route aus dem native-routing-Betrieb aufraeumen
       nft delete table ip6 k3s_netbird_pod_snat 2>/dev/null || true
-      nft add table ip6 k3s_netbird_pod_snat
-      nft 'add chain ip6 k3s_netbird_pod_snat post { type nat hook postrouting priority srcnat; policy accept; }'
-      nft add rule ip6 k3s_netbird_pod_snat post oifname "wt0" ip6 saddr 2a02:21b4:8c69:6307::/64 snat to ${netbird.address}
+      nft delete table ip6 k3s_netbird_api_snat 2>/dev/null || true
+      ip -6 route del 2a02:21b4:8c69:6306::/64 dev wt0 2>/dev/null || true
+      ip -6 route replace 2a02:21b4:8c69:6300:9ae7:f4ff:febd:b6a2/128 via fd7b:a4f0:71c6:c2f6:fc17:3362:3603:a2a6 dev wt0 onlink
     '';
   };
 }
